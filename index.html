@@ -1,0 +1,2084 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>TODO MARCHA BIEN — Comité Milagro (WebAR v1.0)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js r128 + OrbitControls + GLTFLoader -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Inter:wght@400;600;700;800&family=Playfair+Display:ital,wght@0,700;0,900;1,700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --paper-bg: #f4efe6;
+            --paper-dark: #e6dec8;
+            --ink-black: #141414;
+            --tv-blue: #0d3b66;
+            --urgent-red: #b81d13;
+            --stamp-gold: #d97706;
+        }
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #141414;
+            font-family: 'Inter', sans-serif;
+            color: var(--ink-black);
+        }
+        .font-editorial { font-family: 'Playfair Display', Georgia, serif; }
+        .mono { font-family: 'Courier Prime', monospace; }
+
+        /* Video de cámara trasera en tiempo real */
+        #ar-camera-feed {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            z-index: 1;
+            background-color: #141414;
+        }
+
+        /* Lienzo 3D transparente superpuesto */
+        #canvas-container {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+        }
+
+        /* Estilo editorial impreso con sombra dura */
+        .print-card {
+            background-color: var(--paper-bg);
+            border: 2px solid var(--ink-black);
+            box-shadow: 6px 6px 0px var(--ink-black);
+        }
+        .print-btn {
+            border: 2px solid var(--ink-black);
+            box-shadow: 4px 4px 0px var(--ink-black);
+            transition: transform 0.1s ease, box-shadow 0.1s ease;
+        }
+        .print-btn:active {
+            transform: translate(3px, 3px);
+            box-shadow: 1px 1px 0px var(--ink-black);
+        }
+
+        /* Textura de papel impreso sutil */
+        .paper-grain {
+            background-image: radial-gradient(rgba(20, 20, 20, 0.06) 1px, transparent 0);
+            background-size: 16px 16px;
+        }
+
+        /* Sello burocrático inclinado */
+        .rubber-stamp {
+            border: 3px solid var(--urgent-red);
+            color: var(--urgent-red);
+            transform: rotate(-6deg);
+            box-shadow: inset 0 0 0 1px var(--urgent-red);
+        }
+
+        /* Líneas de escaneo TV 90s/2000s */
+        .tv-scanlines {
+            background: linear-gradient(
+                to bottom,
+                rgba(255, 255, 255, 0),
+                rgba(255, 255, 255, 0) 50%,
+                rgba(0, 0, 0, 0.18) 50%,
+                rgba(0, 0, 0, 0.18)
+            );
+            background-size: 100% 4px;
+        }
+
+        /* Generador de caracteres (Chyron) */
+        .tv-chyron {
+            background-color: var(--paper-bg);
+            border: 2px solid var(--ink-black);
+            box-shadow: 4px 4px 0px var(--ink-black);
+        }
+
+        /* Tooltip 3D */
+        #hover-tooltip {
+            position: fixed;
+            pointer-events: none;
+            z-index: 25;
+            transform: translate(-50%, -135%);
+            transition: opacity 0.15s ease;
+        }
+
+        /* Scrollbar editorial */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: var(--paper-dark); border-left: 1px solid var(--ink-black); }
+        ::-webkit-scrollbar-thumb { background: var(--ink-black); }
+    </style>
+</head>
+<body class="select-none">
+
+    <!-- Video de Cámara Trasera WebAR -->
+    <video id="ar-camera-feed" autoplay playsinline muted></video>
+
+    <!-- Lienzo 3D Three.js -->
+    <div id="canvas-container"></div>
+
+    <!-- Tooltip Dinámico al apuntar a objetos 3D -->
+    <div id="hover-tooltip" class="opacity-0 px-3 py-1.5 bg-[#f4efe6] border-2 border-[#141414] shadow-[3px_3px_0px_#141414] text-xs mono font-bold text-[#141414] flex items-center gap-2">
+        <span class="w-2 h-2 bg-[#b81d13] inline-block animate-ping"></span>
+        <span id="tooltip-text">Inspeccionar expediente</span>
+    </div>
+
+    <!-- ========================================================================
+         1. PANTALLA INICIAL (#splash-screen): FORMULARIO DE ADMISIÓN COMITÉ MILAGRO
+         ======================================================================== -->
+    <div id="splash-screen" class="fixed inset-0 z-40 bg-[#141414]/95 overflow-y-auto p-3 sm:p-6 flex items-center justify-center">
+        <div class="print-card paper-grain w-full max-w-2xl overflow-hidden my-auto">
+            <!-- Cabecera Televisiva Pública 90s/2000s -->
+            <div class="bg-[#0d3b66] text-[#f4efe6] px-4 py-2 flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#141414] tv-scanlines">
+                <div class="flex items-center gap-2 mono text-xs font-bold tracking-wider">
+                    <span class="w-2.5 h-2.5 rounded-full bg-[#b81d13] border border-[#f4efe6] animate-pulse"></span>
+                    <span>SEÑAL OFICIAL • CANAL ESTATAL</span>
+                </div>
+                <span class="mono text-[11px] uppercase tracking-widest text-[#e6dec8]">EDICIÓN ESPECIAL DE RECONSTRUCCIÓN</span>
+            </div>
+
+            <!-- Cintillo Rojo de Última Hora -->
+            <div class="bg-[#b81d13] text-[#f4efe6] px-4 py-1.5 flex items-center justify-between border-b-2 border-[#141414] mono text-xs font-bold">
+                <span>★ ÚLTIMA HORA: CONVOCATORIA ABIERTA</span>
+                <span>RAD: CM-0084920</span>
+            </div>
+
+            <!-- Cuerpo del Volante Impreso -->
+            <div class="p-5 sm:p-7 space-y-5">
+                <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b-2 border-[#141414] pb-4">
+                    <div>
+                        <div class="mono text-xs font-bold uppercase tracking-widest text-[#0d3b66] mb-1">
+                            FORMULARIO DE ADMISIÓN CIUDADANA
+                        </div>
+                        <h1 class="font-editorial text-3xl sm:text-5xl font-black tracking-tight text-[#141414] leading-none">
+                            TODO MARCHA BIEN
+                        </h1>
+                        <p class="text-xs sm:text-sm font-semibold text-stone-700 mt-2">
+                            Comité Milagro — Subdirección de Estudios Eternos y Soluciones Invisibles
+                        </p>
+                    </div>
+
+                    <!-- Sello Burocrático Rojo -->
+                    <div class="rubber-stamp px-3 py-1.5 mono text-xs font-bold uppercase tracking-wider text-center shrink-0 self-start sm:self-center bg-[#f4efe6]/80">
+                        <div>APROBADO</div>
+                        <div>SIN REVISIÓN</div>
+                    </div>
+                </div>
+
+                <!-- Mensaje de Bienvenida Satírico -->
+                <p class="text-sm sm:text-base text-[#141414] leading-relaxed">
+                    Estimado auditor auxiliar: Bienvenido a la estación de gestión de crisis tras el terremoto. Al ingresar, usted certifica que <strong>las promesas en render 3D valen más que los ladrillos</strong> y que ningún retraso presupuestal perturbará nuestro optimismo institucional.
+                </p>
+
+                <!-- Caja de Compromisos del Aspirante -->
+                <div class="bg-[#e6dec8] border-2 border-[#141414] p-4 space-y-2.5">
+                    <div class="mono text-xs font-bold uppercase tracking-wider text-[#0d3b66]">
+                        COMPROMISOS DEL ASPIRANTE:
+                    </div>
+                    <ul class="mono text-xs sm:text-[13px] space-y-2 text-[#141414]">
+                        <li class="flex items-start gap-2">
+                            <span class="font-bold text-[#b81d13] shrink-0">[X]</span>
+                            <span>Acepto esperar mi turno <strong>#84.920</strong> en la cola oficial <em>"No en esta vida"</em>.</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="font-bold text-[#b81d13] shrink-0">[X]</span>
+                            <span>Entiendo que la igualdad prima, inclusive cuando la Gobernación también sigue agrietada.</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="font-bold text-[#b81d13] shrink-0">[X]</span>
+                            <span>Celebraré con entusiasmo el avance histórico del <strong>0.0001%</strong> del Plan <em>"Cero Casas"</em>.</span>
+                        </li>
+                        <li class="flex items-start gap-2">
+                            <span class="font-bold text-[#b81d13] shrink-0">[X]</span>
+                            <span>Auditaré libremente los <strong>7 expedientes</strong> dispersos sobre la mesa.</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- Botones de Activación (WebAR Cámara vs Modo Escritorio) -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <button id="btn-start-ar" class="print-btn bg-[#b81d13] hover:bg-[#991b1b] text-[#f4efe6] py-3.5 px-4 mono text-xs sm:text-sm font-bold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer">
+                        <span>📷 ACTIVAR CÁMARA WEBAR (MÓVIL)</span>
+                    </button>
+                    <button id="btn-start-desktop" class="print-btn bg-[#0d3b66] hover:bg-[#092a4a] text-[#f4efe6] py-3.5 px-4 mono text-xs sm:text-sm font-bold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer">
+                        <span>🖥️ MODO ESCRITORIO / SIN CÁMARA</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Footer Académico de 3 Líneas + Botón Instagram Exclusivo del Autor -->
+            <footer class="bg-[#e6dec8] border-t-2 border-[#141414] px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="text-[11px] sm:text-xs text-[#141414] leading-snug">
+                    <div class="font-bold">Daniel Tobón - Melanie Torres</div>
+                    <div>Laboratorio de Convergencia Creativa IV - Simplicidad, Complejidad y Racionalidad</div>
+                    <div>Pregado en Creación Digital - Universidad de Antioquia</div>
+                </div>
+                <a id="footer-ig-splash" href="#" target="_blank" rel="noopener noreferrer" class="print-btn bg-[#f4efe6] hover:bg-white text-[#141414] px-3.5 py-2 mono text-xs font-bold flex items-center justify-center gap-2 shrink-0">
+                    <svg class="w-4 h-4 text-[#b81d13]" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/></svg>
+                    <span>Instagram del Autor</span>
+                </a>
+            </footer>
+        </div>
+    </div>
+
+    <!-- ========================================================================
+         2. HUD EDITORIAL EN VIVO (MOSCA DE CANAL + CONTADOR + BOTONERA AUDIO)
+         ======================================================================== -->
+    <header id="live-hud-top" class="fixed top-3 left-3 right-3 z-10 hidden flex-wrap items-start justify-between gap-2 pointer-events-none">
+        <!-- Mosca de Canal Editorial -->
+        <div class="tv-chyron pointer-events-auto flex items-stretch overflow-hidden">
+            <div class="bg-[#0d3b66] text-[#f4efe6] px-3 py-2 flex flex-col justify-center border-r-2 border-[#141414]">
+                <span class="mono text-[10px] font-bold tracking-widest uppercase">COMITÉ MILAGRO</span>
+                <span class="font-editorial font-black text-sm leading-tight">TODO MARCHA BIEN</span>
+            </div>
+            <div class="px-3 py-2 bg-[#f4efe6] flex flex-col justify-center">
+                <div class="mono text-[10px] text-stone-600 uppercase font-bold">EXPEDIENTES AUDITADOS</div>
+                <div class="mono text-sm font-bold text-[#b81d13]"><span id="discovered-count">0</span> / 7 DESCLASIFICADOS</div>
+            </div>
+        </div>
+
+        <!-- Controles de Vista -->
+        <div class="flex items-center gap-2 pointer-events-auto">
+            <button id="btn-reset-view" class="print-btn bg-[#f4efe6] hover:bg-[#e6dec8] text-[#141414] px-3 py-2 mono text-xs font-bold cursor-pointer">
+                ↺ CENTRAR MESA
+            </button>
+            <button id="btn-open-final-manual" class="hidden print-btn bg-[#b81d13] text-[#f4efe6] px-3 py-2 mono text-xs font-bold cursor-pointer">
+                📋 VER REPORTE FINAL
+            </button>
+        </div>
+    </header>
+
+    <!-- Barra Inferior: Botonera Centralizada de Audio + Cintillo de Noticias -->
+    <div id="live-hud-bottom" class="fixed bottom-3 left-1/2 -translate-x-1/2 z-10 w-[95%] max-w-2xl hidden pointer-events-none space-y-2">
+        <!-- Botonera Centralizada para Silenciar Audio -->
+        <div class="flex flex-wrap items-center justify-center gap-2 pointer-events-auto">
+            <button id="btn-toggle-master-audio" class="print-btn bg-[#f4efe6] hover:bg-[#e6dec8] px-3.5 py-2 text-xs mono font-bold flex items-center gap-2 cursor-pointer">
+                <span id="master-audio-dot" class="w-2.5 h-2.5 bg-[#15803d] border border-[#141414]"></span>
+                <span id="master-audio-label">🔊 AUDIO ACTIVO (SILENCIAR TODO)</span>
+            </button>
+            <button id="btn-toggle-bg-music" class="print-btn bg-[#f4efe6] hover:bg-[#e6dec8] px-3.5 py-2 text-xs mono font-bold flex items-center gap-2 cursor-pointer">
+                <span id="bg-music-label">🎵 MÚSICA OFICINA: ON</span>
+            </button>
+        </div>
+
+        <!-- Generador de Caracteres (Chyron) -->
+        <div class="tv-chyron overflow-hidden pointer-events-auto">
+            <div class="bg-[#b81d13] text-[#f4efe6] px-3 py-1 mono text-[11px] font-bold tracking-wider uppercase flex justify-between items-center border-b-2 border-[#141414]">
+                <span>BOLETÍN DE AUDITORÍA CIUDADANA</span>
+                <span id="cam-status-badge">SEÑAL ACTIVA</span>
+            </div>
+            <div class="px-3.5 py-2.5 bg-[#f4efe6]">
+                <p id="ux-guide-text" class="text-xs text-[#141414] font-medium leading-snug">
+                    Explora la mesa y toca cada uno de los <strong>7 elementos</strong> (<strong class="text-[#0d3b66]">Laptop, Revista, Foto Viviendas, Foto Gobernación, Expediente, Video Denuncia y Ticket</strong>) para auditar la verdad.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================================
+         3. MODAL DE INSPECCIÓN DE EVIDENCIA (ESTÉTICA IMPRENTA OFICIAL)
+         ======================================================================== -->
+    <div id="evidence-modal" class="fixed inset-0 z-30 hidden items-center justify-center p-3 sm:p-5 bg-black/75 backdrop-blur-xs">
+        <div class="print-card paper-grain w-full max-w-xl overflow-hidden flex flex-col max-h-[88vh]">
+            <!-- Cabecera del Modal -->
+            <div class="bg-[#0d3b66] text-[#f4efe6] px-4 py-3 border-b-2 border-[#141414] flex items-center justify-between gap-2">
+                <span id="modal-badge" class="mono text-[11px] font-bold uppercase px-2 py-0.5 bg-[#b81d13] text-[#f4efe6] border border-[#141414]">
+                    EXPEDIENTE
+                </span>
+                <button id="btn-close-modal" class="bg-[#f4efe6] text-[#141414] hover:bg-[#b81d13] hover:text-[#f4efe6] border-2 border-[#141414] px-2.5 py-0.5 mono text-xs font-bold cursor-pointer">
+                    ✕ CERRAR
+                </button>
+            </div>
+
+            <!-- Título Editorial -->
+            <div class="px-5 pt-4 pb-2 border-b border-[#141414]/30">
+                <h2 id="modal-title" class="font-editorial text-xl sm:text-2xl font-black text-[#141414] leading-tight">
+                    Título del Expediente
+                </h2>
+            </div>
+
+            <!-- Contenido Dinámico -->
+            <div id="modal-body" class="p-5 overflow-y-auto space-y-4 text-sm text-[#141414] leading-relaxed">
+            </div>
+
+            <!-- Pie del Modal: Repetir Voz + Fuentes Oficiales -->
+            <div class="px-5 py-3.5 bg-[#e6dec8] border-t-2 border-[#141414] flex flex-wrap items-center justify-between gap-2">
+                <button id="btn-replay-voice" class="print-btn bg-[#f4efe6] hover:bg-white text-[#141414] px-3 py-1.5 mono text-xs font-bold cursor-pointer">
+                    ▶ ESCUCHAR RELATO
+                </button>
+                <div id="modal-links" class="flex flex-wrap items-center gap-2">
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================================================
+         4. PANTALLA FINAL (#final-screen): REPORTE CRÍTICO Y REFLEXIÓN + FORO
+         ======================================================================== -->
+    <div id="final-screen" class="fixed inset-0 z-40 hidden bg-[#141414]/95 overflow-y-auto p-3 sm:p-6 items-center justify-center">
+        <div class="print-card paper-grain w-full max-w-2xl overflow-hidden my-auto">
+            <!-- Cabecera Oficial de Cierre -->
+            <div class="bg-[#0d3b66] text-[#f4efe6] px-4 py-2 flex items-center justify-between border-b-2 border-[#141414] tv-scanlines">
+                <span class="mono text-xs font-bold tracking-wider uppercase">INFORME FINAL DE AUDITORÍA CIUDADANA</span>
+                <span class="mono text-xs font-bold text-[#facc15]">7 / 7 COMPLETADO</span>
+            </div>
+
+            <div class="bg-[#b81d13] text-[#f4efe6] px-4 py-1.5 mono text-xs font-bold uppercase tracking-wider border-b-2 border-[#141414] flex justify-between">
+                <span>CONCLUSIÓN DEL SIMULADOR DE PROMESAS</span>
+                <span>TURNO #84.920</span>
+            </div>
+
+            <!-- Contenido Crítico y Reflexivo -->
+            <div class="p-5 sm:p-7 space-y-5">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b-2 border-[#141414] pb-3">
+                    <div>
+                        <div class="mono text-xs font-bold text-[#b81d13] uppercase">BALANCE DE RECONSTRUCCIÓN EN MANIZALES</div>
+                        <h2 class="font-editorial text-2xl sm:text-4xl font-black text-[#141414] leading-tight mt-0.5">
+                            Cuando la burocracia normaliza la ruina
+                        </h2>
+                    </div>
+                    <div class="rubber-stamp px-3 py-1 mono text-xs font-bold uppercase shrink-0 self-start">
+                        ARCHIVO CERRADO
+                    </div>
+                </div>
+
+                <!-- Resumen de Cifras Auditadas -->
+                <div class="grid grid-cols-3 gap-2.5 text-center">
+                    <div class="bg-[#e6dec8] border-2 border-[#141414] p-2.5">
+                        <div class="mono text-[10px] font-bold text-stone-700 uppercase">DONACIONES</div>
+                        <div class="mono text-sm sm:text-base font-bold text-[#b81d13] mt-0.5">$54.000 M</div>
+                        <div class="text-[10px] text-stone-700">Sin trazabilidad</div>
+                    </div>
+                    <div class="bg-[#e6dec8] border-2 border-[#141414] p-2.5">
+                        <div class="mono text-[10px] font-bold text-stone-700 uppercase">ESFUERZO LOCAL</div>
+                        <div class="mono text-sm sm:text-base font-bold text-[#0d3b66] mt-0.5">$16.031 M</div>
+                        <div class="text-[10px] text-stone-700">+ Deuda a 30 años</div>
+                    </div>
+                    <div class="bg-[#e6dec8] border-2 border-[#141414] p-2.5">
+                        <div class="mono text-[10px] font-bold text-stone-700 uppercase">EJECUCIÓN REAL</div>
+                        <div class="mono text-sm sm:text-base font-bold text-[#141414] mt-0.5">0.0001%</div>
+                        <div class="text-[10px] text-stone-700">Plan Cero Casas</div>
+                    </div>
+                </div>
+
+                <!-- Ilustración Catedral de Manizales (Torre del Reloj Caída) + Reflexión Nacional -->
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
+                    <!-- Columna Izquierda: Fotografía Real Catedral de Manizales -->
+                    <div class="md:col-span-5 flex flex-col justify-between bg-[#ebe4d3] border-2 border-[#141414] p-2.5">
+                        <div class="border border-[#141414] bg-[#141414] overflow-hidden">
+                            <div class="bg-[#0d3b66] text-[#f4efe6] px-2.5 py-1.5 mono text-[10px] font-bold tracking-wider uppercase border-b border-[#141414]">
+                                REGISTRO PATRIMONIAL // CATEDRAL
+                            </div>
+                            <img id="final-img-catedral" src="assets/foto3_catedral.jpg" onerror="this.onerror=null;this.src='https://placehold.co/600x650/141414/f4efe6?text=CATEDRAL+DE+MANIZALES%0A(assets%2Ffoto3_catedral.jpg)';" alt="Catedral de Manizales afectada por el terremoto" class="w-full h-64 sm:h-72 object-cover block">
+                            <div class="bg-[#f4efe6] text-[#b81d13] px-2 py-1 mono text-[9.5px] font-bold text-center border-t border-[#141414]">
+                                TORRE DEL RELOJ INCLINADA // FACHADA AGRIETADA
+                            </div>
+                        </div>
+                        <div class="mono text-[10px] text-stone-700 leading-tight pt-2">
+                            <strong>Símbolo de abandono:</strong> La torre del reloj inclinada y la grieta sobre la fachada de la Catedral de Manizales retratan la fragilidad del patrimonio frente a la parálisis estatal.
+                        </div>
+                    </div>
+
+                    <!-- Columna Derecha: Texto Crítico y Reflexivo (Manizales y toda Colombia) -->
+                    <div class="md:col-span-7 flex flex-col justify-between space-y-3 text-xs sm:text-sm text-[#141414] leading-relaxed">
+                        <p>
+                            Detrás de la sátira del ficticio <strong>«Comité Milagro»</strong> se esconde una realidad documentada: mientras a nivel nacional la justicia exige rendir cuentas por <strong>$54.000 millones</strong> en donaciones sin rastro y el Gobierno Nacional deja solos a los territorios, Manizales tuvo que raspar su propio presupuesto —reorientando <strong>$16.031 millones</strong> de obras locales, autorizando un crédito de hasta <strong>$220.000 millones</strong> y comprometiendo el impuesto predial a <strong>30 años</strong> (hasta <strong>$200.000 millones</strong>)— para atender una emergencia que debería ser prioridad nacional.
+                        </p>
+                        <p>
+                            Pero lo ocurrido en Manizales no es un caso aislado: <strong>es el reflejo fiel de decenas de municipios y ciudades afectadas a lo largo de Colombia</strong> que, tras cada tragedia, han tenido que enfrentar el abandono del Estado central, endeudar su futuro por décadas y ver cómo sus casas, escuelas y monumentos siguen en ruinas mientras los recursos se diluyen en trámites interminables.
+                        </p>
+                        <p class="font-semibold border-l-4 border-[#b81d13] pl-3 bg-[#e6dec8]/80 py-2">
+                            Cuando la burocracia normaliza que los territorios carguen solos con la reconstrucción, el ciudadano queda atrapado en una fila sin fin. ¿Hasta cuándo aceptaremos que «todo marcha bien» mientras el país sigue esperando soluciones reales?
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Botones de Acción Final: Reiniciar + Participar en el Foro -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <button id="btn-restart-exp" class="print-btn bg-[#e6dec8] hover:bg-white text-[#141414] py-3.5 px-4 mono text-xs sm:text-sm font-bold uppercase tracking-wider cursor-pointer">
+                        ↺ REINICIAR EXPERIENCIA
+                    </button>
+                    <button id="btn-open-forum" class="print-btn bg-[#b81d13] hover:bg-[#991b1b] text-[#f4efe6] py-3.5 px-4 mono text-xs sm:text-sm font-bold uppercase tracking-wider cursor-pointer">
+                        💬 PARTICIPAR EN EL FORO CIUDADANO
+                    </button>
+                </div>
+            </div>
+
+            <!-- Footer Académico de 3 Líneas + Instagram del Autor -->
+            <footer class="bg-[#e6dec8] border-t-2 border-[#141414] px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div class="text-[11px] sm:text-xs text-[#141414] leading-snug">
+                    <div class="font-bold">Daniel Tobón - Melanie Torres</div>
+                    <div>Laboratorio de Convergencia Creativa IV - Simplicidad, Complejidad y Racionalidad</div>
+                    <div>Pregado en Creación Digital - Universidad de Antioquia</div>
+                </div>
+                <a id="footer-ig-final" href="#" target="_blank" rel="noopener noreferrer" class="print-btn bg-[#f4efe6] hover:bg-white text-[#141414] px-3.5 py-2 mono text-xs font-bold flex items-center justify-center gap-2 shrink-0">
+                    <svg class="w-4 h-4 text-[#b81d13]" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/></svg>
+                    <span>Instagram del Autor</span>
+                </a>
+            </footer>
+        </div>
+    </div>
+
+    <!-- ========================================================================
+         5. MODAL DEL FORO CIUDADANO EMBEBIDO DENTRO DEL CIBERMEDIO (PADLET)
+         ======================================================================== -->
+    <div id="forum-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-5 bg-black/85">
+        <div class="print-card paper-grain w-full max-w-4xl h-[88vh] flex flex-col overflow-hidden">
+            <div class="bg-[#0d3b66] text-[#f4efe6] px-4 py-3 border-b-2 border-[#141414] flex items-center justify-between gap-2">
+                <div>
+                    <div class="mono text-[10px] uppercase tracking-widest text-[#e6dec8]">BUZÓN DE VEEDURÍA CIUDADANA • EN VIVO</div>
+                    <h3 class="font-editorial text-lg font-black">Foro Abierto: Voces sobre la Reconstrucción</h3>
+                </div>
+                <div class="flex items-center gap-2">
+                    <a id="btn-forum-external" href="#" target="_blank" rel="noopener noreferrer" class="bg-[#e6dec8] text-[#141414] border-2 border-[#141414] px-2.5 py-1 mono text-xs font-bold">
+                        ↗ PANTALLA COMPLETA
+                    </a>
+                    <button id="btn-close-forum" class="bg-[#b81d13] text-[#f4efe6] border-2 border-[#141414] px-3 py-1 mono text-xs font-bold cursor-pointer">
+                        ✕ VOLVER
+                    </button>
+                </div>
+            </div>
+
+            <!-- Contenedor Iframe Padlet Embebido -->
+            <div class="flex-1 bg-[#F4F4F4] relative overflow-hidden">
+                <div class="padlet-embed" style="border:1px solid rgba(0,0,0,0.1);border-radius:2px;box-sizing:border-box;overflow:hidden;position:relative;width:100%;height:100%;background:#F4F4F4">
+                    <p style="padding:0;margin:0;width:100%;height:100%">
+                        <iframe id="padlet-iframe" src="https://padlet.com/embed/s025zyzl87xudnmjchdr" frameborder="0" allow="camera;microphone;geolocation;display-capture;clipboard-write" style="width:100%;height:100%;display:block;padding:0;margin:0"></iframe>
+                    </p>
+                </div>
+            </div>
+
+            <div class="bg-[#e6dec8] px-4 py-2 border-t-2 border-[#141414] mono text-[11px] text-[#141414] flex justify-between items-center">
+                <span>Deja tu comentario con el botón (+) en la esquina inferior derecha del muro.</span>
+                <span class="font-bold text-[#0d3b66]">COMITÉ MILAGRO</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ============================================================================
+         * 1. CONFIGURACIÓN CENTRALIZADA DE ARCHIVOS Y ENLACES (REEMPLAZA AQUÍ EN TU PC)
+         * ============================================================================
+         */
+        const CONFIG_ASSETS = {
+            // --- FOTOGRAFÍAS DOCUMENTALES DEL TERREMOTO ---
+            foto1_viviendas: "assets/foto1_viviendas.jpg",       // Foto real de viviendas afectadas en Manizales
+            foto2_gobernacion: "assets/foto2_gobernacion.jpg",   // Foto real de la Gobernación o edificio estatal agrietado
+            foto3_catedral: "assets/foto3_catedral.jpg",         // Foto real de la Catedral de Manizales (pantalla final)
+
+            // --- AUDIOS EN OFF, TESTIMONIOS Y MÚSICA AMBIENTE (.MP3 / .WAV) ---
+            audio1_intro: "assets/audio1_intro.mp3",             // Voz asesora Comité Milagro
+            audio2_testimonio: "assets/audio2_testimonio.mp3",   // Testimonio ciudadano sobre viviendas vs. gobernación
+            audio3_cierre: "assets/audio3_cierre.mp3",           // Voz cierre satírico ("El diagnóstico institucional es perfecto...")
+            audio_fondo_oficina: "assets/musica_oficina.mp3",    // Música suave de sala de espera / oficina
+
+            // --- MODELO 3D PERSONALIZADO DE LAPTOP (.GLB / .GLTF) ---
+            modelo3D_laptop: null,                               // Ej: "assets/laptop_comite.glb"
+
+            // --- VIDEO DE DENUNCIA EN FACEBOOK (IFRAME OFICIAL + RESPALDO MP4 LOCAL) ---
+            facebook_reel_embed_src: "https://www.facebook.com/plugins/video.php?height=476&href=https%3A%2F%2Fwww.facebook.com%2Freel%2F1830026714982856%2F&show_text=false&width=267&t=0",
+            facebook_reel_url: "https://www.facebook.com/reel/1830026714982856/",
+            video_denuncia_local: "assets/denuncia_senador.mp4", // Opcional: MP4 descargado en tu carpeta assets/
+
+            // --- ENLACE PERSONAL DEL AUTOR (EXCLUSIVO EN FOOTER) ---
+            instagram_autor_url: "https://www.instagram.com/danieltobon_art/",
+
+            // --- FORO CIUDADANO EMBEBIDO (PADLET) ---
+            padlet_embed_url: "https://padlet.com/embed/s025zyzl87xudnmjchdr",
+            padlet_public_url: "https://padlet.com/s025zyzl87xudnmjchdr"
+        };
+
+        /**
+         * ============================================================================
+         * 1B. ILUSTRACIONES EDITORIALES SVG (ESTÉTICA DE INFORME Y PRENSA IMPRESA)
+         * ============================================================================
+         */
+        const EDITORIAL_ILLUSTRATIONS = {
+            revista: `
+                <svg viewBox="0 0 640 230" class="w-full h-auto border-2 border-[#141414] bg-[#f4efe6]" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                        <pattern id="halftone-red" width="8" height="8" patternUnits="userSpaceOnUse">
+                            <circle cx="2" cy="2" r="1.4" fill="#b81d13" fill-opacity="0.22"/>
+                        </pattern>
+                        <pattern id="grid-audit" width="24" height="24" patternUnits="userSpaceOnUse">
+                            <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#0d3b66" stroke-width="0.6" stroke-opacity="0.25"/>
+                        </pattern>
+                    </defs>
+                    <rect width="640" height="230" fill="url(#grid-audit)"/>
+                    <rect x="14" y="14" width="612" height="202" fill="none" stroke="#141414" stroke-width="2"/>
+                    <!-- Encabezado técnico -->
+                    <rect x="14" y="14" width="612" height="26" fill="#0d3b66"/>
+                    <text x="26" y="31" fill="#f4efe6" font-family="Courier Prime, monospace" font-size="12" font-weight="bold">FIG. 01 — RASTREO DE DONACIONES POST-TERREMOTO // BALANCE CERO</text>
+                    <!-- Billetes punteados desapareciendo -->
+                    <g transform="translate(46, 62)">
+                        <rect x="0" y="18" width="150" height="76" fill="#ebe4d3" stroke="#141414" stroke-width="2"/>
+                        <circle cx="75" cy="56" r="22" fill="url(#halftone-red)" stroke="#141414" stroke-width="1.5"/>
+                        <text x="75" y="61" text-anchor="middle" font-family="Courier Prime, monospace" font-size="14" font-weight="bold" fill="#141414">$54.000M</text>
+                        <rect x="26" y="4" width="150" height="76" fill="#f4efe6" stroke="#141414" stroke-width="2" stroke-dasharray="6 4"/>
+                        <text x="101" y="46" text-anchor="middle" font-family="Courier Prime, monospace" font-size="11" fill="#57534e">[ ARCHIVO VACÍO ]</text>
+                    </g>
+                    <!-- Lupa de auditoría -->
+                    <g transform="translate(275, 112)">
+                        <circle cx="0" cy="0" r="46" fill="url(#halftone-red)" stroke="#141414" stroke-width="4"/>
+                        <circle cx="0" cy="0" r="36" fill="none" stroke="#b81d13" stroke-width="1.5" stroke-dasharray="4 3"/>
+                        <text x="0" y="-4" text-anchor="middle" font-family="Courier Prime, monospace" font-size="12" font-weight="bold" fill="#b81d13">ERROR 404</text>
+                        <text x="0" y="12" text-anchor="middle" font-family="Courier Prime, monospace" font-size="10" font-weight="bold" fill="#141414">SIN RASTRO</text>
+                        <line x1="33" y1="33" x2="72" y2="72" stroke="#141414" stroke-width="9" stroke-linecap="square"/>
+                    </g>
+                    <!-- Sello de tinta roja -->
+                    <g transform="translate(485, 122) rotate(-8)">
+                        <rect x="-112" y="-34" width="224" height="68" fill="#f4efe6" fill-opacity="0.9" stroke="#b81d13" stroke-width="3.5"/>
+                        <text x="0" y="-6" text-anchor="middle" font-family="Courier Prime, monospace" font-size="16" font-weight="bold" fill="#b81d13">$54.000 MILLONES</text>
+                        <text x="0" y="16" text-anchor="middle" font-family="Courier Prime, monospace" font-size="13" font-weight="bold" fill="#141414">SIN TRAZABILIDAD</text>
+                    </g>
+                </svg>
+            `,
+            expediente: `
+                <svg viewBox="0 0 640 235" class="w-full h-auto border-2 border-[#141414] bg-[#f4efe6]" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                        <pattern id="blueprint-dots" width="12" height="12" patternUnits="userSpaceOnUse">
+                            <circle cx="2" cy="2" r="1" fill="#0d3b66" fill-opacity="0.25"/>
+                        </pattern>
+                    </defs>
+                    <rect width="640" height="235" fill="url(#blueprint-dots)"/>
+                    <rect x="14" y="14" width="612" height="207" fill="none" stroke="#141414" stroke-width="2"/>
+                    <rect x="14" y="14" width="612" height="26" fill="#141414"/>
+                    <text x="26" y="31" fill="#f4efe6" font-family="Courier Prime, monospace" font-size="12" font-weight="bold">RADIOGRAFÍA FINANCIERA LOCAL — MANIZALES SIN RESPALDO NACIONAL</text>
+                    <!-- Obras locales inconclusas (Origen $16.031M) -->
+                    <g transform="translate(32, 56)">
+                        <rect x="0" y="0" width="165" height="145" fill="#ebe4d3" stroke="#141414" stroke-width="1.5"/>
+                        <text x="82" y="20" text-anchor="middle" font-family="Courier Prime, monospace" font-size="10" font-weight="bold" fill="#141414">OBRAS LOCALES</text>
+                        <text x="82" y="33" text-anchor="middle" font-family="Courier Prime, monospace" font-size="9" fill="#57534e">(SIN COMPROMETER)</text>
+                        <polygon points="82,46 46,74 118,74" fill="none" stroke="#0d3b66" stroke-width="2" stroke-dasharray="4 3"/>
+                        <rect x="54" y="74" width="56" height="40" fill="none" stroke="#0d3b66" stroke-width="2" stroke-dasharray="4 3"/>
+                        <text x="82" y="132" text-anchor="middle" font-family="Courier Prime, monospace" font-size="10" font-weight="bold" fill="#b81d13">INCONCLUSAS</text>
+                    </g>
+                    <!-- Flecha hacia Fondo de Gestión del Riesgo -->
+                    <g transform="translate(204, 86)">
+                        <path d="M 0,42 L 138,42" fill="none" stroke="#b81d13" stroke-width="4"/>
+                        <polygon points="148,42 132,33 132,51" fill="#b81d13"/>
+                        <rect x="6" y="12" width="126" height="22" fill="#f4efe6" stroke="#141414" stroke-width="1.5"/>
+                        <text x="69" y="27" text-anchor="middle" font-family="Courier Prime, monospace" font-size="11" font-weight="bold" fill="#b81d13">$16.031M TRASLADO</text>
+                        <text x="69" y="60" text-anchor="middle" font-family="Courier Prime, monospace" font-size="9" font-weight="bold" fill="#141414">MISMO DÍA DEL TERREMOTO</text>
+                    </g>
+                    <!-- Tres pilares municipales + Sello REORIENTADO -->
+                    <g transform="translate(362, 50)">
+                        <rect x="0" y="0" width="248" height="44" fill="#ebe4d3" stroke="#141414" stroke-width="1.5"/>
+                        <text x="124" y="18" text-anchor="middle" font-family="Courier Prime, monospace" font-size="10" font-weight="bold" fill="#0d3b66">1. FONDO GESTIÓN DEL RIESGO</text>
+                        <text x="124" y="33" text-anchor="middle" font-family="Courier Prime, monospace" font-size="10" fill="#141414">$16.031M de partidas locales</text>
+
+                        <rect x="0" y="52" width="248" height="44" fill="#ebe4d3" stroke="#141414" stroke-width="1.5"/>
+                        <text x="124" y="70" text-anchor="middle" font-family="Courier Prime, monospace" font-size="10" font-weight="bold" fill="#0d3b66">2. CRÉDITO PÚBLICO MUNICIPAL</text>
+                        <text x="124" y="85" text-anchor="middle" font-family="Courier Prime, monospace" font-size="10" fill="#141414">Cupo hasta $220.000M (sin caja)</text>
+
+                        <rect x="0" y="104" width="248" height="44" fill="#ebe4d3" stroke="#141414" stroke-width="1.5"/>
+                        <text x="124" y="122" text-anchor="middle" font-family="Courier Prime, monospace" font-size="10" font-weight="bold" fill="#0d3b66">3. PREDIAL FUTURO (30 AÑOS)</text>
+                        <text x="124" y="137" text-anchor="middle" font-family="Courier Prime, monospace" font-size="10" fill="#141414">Hasta $200.000M desde 2030</text>
+
+                        <g transform="translate(124, 78) rotate(-6)">
+                            <rect x="-98" y="-19" width="196" height="38" fill="#f4efe6" fill-opacity="0.92" stroke="#b81d13" stroke-width="3.5"/>
+                            <text x="0" y="6" text-anchor="middle" font-family="Courier Prime, monospace" font-size="17" font-weight="bold" fill="#b81d13">DEUDA MUNICIPAL</text>
+                        </g>
+                    </g>
+                </svg>
+            `,
+            ticket: `
+                <svg viewBox="0 0 640 220" class="w-full h-auto border-2 border-[#141414] bg-[#ebe4d3]" xmlns="http://www.w3.org/2000/svg">
+                    <!-- Tirilla de papel térmico perforado -->
+                    <rect x="44" y="16" width="552" height="188" fill="#f4efe6" stroke="#141414" stroke-width="2.5"/>
+                    <line x1="44" y1="54" x2="596" y2="54" stroke="#141414" stroke-width="1.5" stroke-dasharray="6 4"/>
+                    <line x1="44" y1="164" x2="596" y2="164" stroke="#141414" stroke-width="1.5" stroke-dasharray="6 4"/>
+                    <!-- Cabecera ticket -->
+                    <text x="64" y="40" font-family="Courier Prime, monospace" font-size="14" font-weight="bold" fill="#0d3b66">COMITÉ MILAGRO — VENTANILLA ÚNICA DE ESPERA</text>
+                    <text x="576" y="40" text-anchor="end" font-family="Courier Prime, monospace" font-size="12" fill="#141414">SERIE: TERREMOTO-99</text>
+                    <!-- Número gigante -->
+                    <text x="64" y="92" font-family="Courier Prime, monospace" font-size="12" font-weight="bold" fill="#57534e">TURNO ASIGNADO AL CIUDADANO:</text>
+                    <text x="64" y="142" font-family="Courier Prime, monospace" font-size="52" font-weight="bold" fill="#141414">#84.920</text>
+                    <!-- Sello rojo de tiempo estimado -->
+                    <g transform="translate(445, 110) rotate(-5)">
+                        <rect x="-126" y="-32" width="252" height="64" fill="#f4efe6" stroke="#b81d13" stroke-width="3"/>
+                        <text x="0" y="-6" text-anchor="middle" font-family="Courier Prime, monospace" font-size="11" font-weight="bold" fill="#141414">TIEMPO ESTIMADO DE ATENCIÓN:</text>
+                        <text x="0" y="16" text-anchor="middle" font-family="Courier Prime, monospace" font-size="17" font-weight="bold" fill="#b81d13">NO EN ESTA VIDA</text>
+                    </g>
+                    <!-- Código de barras inferior -->
+                    <g transform="translate(64, 173)">
+                        <rect x="0" y="0" width="4" height="20" fill="#141414"/><rect x="8" y="0" width="2" height="20" fill="#141414"/>
+                        <rect x="14" y="0" width="6" height="20" fill="#141414"/><rect x="24" y="0" width="2" height="20" fill="#141414"/>
+                        <rect x="30" y="0" width="5" height="20" fill="#141414"/><rect x="40" y="0" width="3" height="20" fill="#141414"/>
+                        <rect x="48" y="0" width="6" height="20" fill="#141414"/><rect x="58" y="0" width="2" height="20" fill="#141414"/>
+                        <rect x="64" y="0" width="4" height="20" fill="#141414"/><rect x="72" y="0" width="7" height="20" fill="#141414"/>
+                        <text x="95" y="14" font-family="Courier Prime, monospace" font-size="11" fill="#141414">CONSERVE ESTE TIQUETE PARA EL PRÓXIMO SIGLO</text>
+                    </g>
+                </svg>
+            `,
+            audio_archivo: `
+                <svg viewBox="0 0 640 220" class="w-full h-auto border-2 border-[#141414] bg-[#f4efe6]" xmlns="http://www.w3.org/2000/svg">
+                    <rect x="14" y="14" width="612" height="192" fill="none" stroke="#141414" stroke-width="2"/>
+                    <rect x="14" y="14" width="612" height="26" fill="#b81d13"/>
+                    <text x="26" y="31" fill="#f4efe6" font-family="Courier Prime, monospace" font-size="12" font-weight="bold">REGISTRO MAGNETOFÓNICO // CINTA DE ARCHIVO CONFIDENCIAL</text>
+                    <!-- Carretes de cinta periodística -->
+                    <g transform="translate(115, 118)">
+                        <circle cx="-42" cy="0" r="34" fill="#ebe4d3" stroke="#141414" stroke-width="3"/>
+                        <circle cx="-42" cy="0" r="12" fill="#141414"/>
+                        <circle cx="42" cy="0" r="34" fill="#ebe4d3" stroke="#141414" stroke-width="3"/>
+                        <circle cx="42" cy="0" r="12" fill="#141414"/>
+                        <line x1="-42" y1="-34" x2="42" y2="-34" stroke="#141414" stroke-width="2.5"/>
+                        <line x1="-42" y1="34" x2="42" y2="34" stroke="#141414" stroke-width="2.5"/>
+                        <text x="0" y="54" text-anchor="middle" font-family="Courier Prime, monospace" font-size="11" font-weight="bold" fill="#141414">LADO A: VOZ CIUDADANA</text>
+                    </g>
+                    <!-- Medidor VU + Barras de onda sonora -->
+                    <g transform="translate(235, 62)">
+                        <rect x="0" y="0" width="365" height="58" fill="#ebe4d3" stroke="#141414" stroke-width="2"/>
+                        <text x="14" y="20" font-family="Courier Prime, monospace" font-size="11" font-weight="bold" fill="#0d3b66">NIVEL DE INDIGNACIÓN (dB):</text>
+                        <rect x="14" y="28" width="230" height="16" fill="#0d3b66"/>
+                        <rect x="244" y="28" width="105" height="16" fill="#b81d13"/>
+                        <!-- Onda de audio -->
+                        <g transform="translate(0, 74)" fill="#141414">
+                            <rect x="10" y="18" width="6" height="16"/><rect x="24" y="8" width="6" height="36"/>
+                            <rect x="38" y="14" width="6" height="24"/><rect x="52" y="2" width="6" height="48" fill="#b81d13"/>
+                            <rect x="66" y="10" width="6" height="32"/><rect x="80" y="16" width="6" height="20"/>
+                            <rect x="94" y="4" width="6" height="44" fill="#b81d13"/><rect x="108" y="12" width="6" height="28"/>
+                            <rect x="122" y="20" width="6" height="12"/><rect x="136" y="6" width="6" height="40"/>
+                            <text x="162" y="30" font-family="Courier Prime, monospace" font-size="12" font-weight="bold" fill="#b81d13">[ TESTIMONIO VERIFICADO ]</text>
+                        </g>
+                    </g>
+                </svg>
+            `,
+            laptop: `
+                <svg viewBox="0 0 640 220" class="w-full h-auto border-2 border-[#141414] bg-[#05241b]" xmlns="http://www.w3.org/2000/svg">
+                    <defs>
+                        <pattern id="terminal-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+                            <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#34d399" stroke-width="0.6" stroke-opacity="0.22"/>
+                        </pattern>
+                    </defs>
+                    <rect width="640" height="220" fill="url(#terminal-grid)"/>
+                    <rect x="14" y="14" width="612" height="192" fill="none" stroke="#34d399" stroke-width="2"/>
+                    <rect x="14" y="14" width="612" height="26" fill="#0d3b66"/>
+                    <text x="26" y="31" fill="#f4efe6" font-family="Courier Prime, monospace" font-size="12" font-weight="bold">SIMULADOR HABITACIONAL 3D // RENDER VS. LADRILLO REAL</text>
+                    <!-- Casa Render Wireframe Isométrica -->
+                    <g transform="translate(55, 58)">
+                        <rect x="0" y="0" width="180" height="130" fill="#031711" stroke="#34d399" stroke-width="1.5"/>
+                        <polygon points="90,20 35,55 145,55" fill="none" stroke="#34d399" stroke-width="2" stroke-dasharray="5 3"/>
+                        <rect x="50" y="55" width="80" height="52" fill="none" stroke="#34d399" stroke-width="2" stroke-dasharray="5 3"/>
+                        <line x1="90" y1="20" x2="90" y2="107" stroke="#34d399" stroke-width="1" stroke-opacity="0.5"/>
+                        <text x="90" y="122" text-anchor="middle" font-family="Courier Prime, monospace" font-size="10" font-weight="bold" fill="#facc15">MODELO VIRTUAL: 100%</text>
+                    </g>
+                    <!-- Comparativa Ladrillo Físico -->
+                    <g transform="translate(260, 58)">
+                        <rect x="0" y="0" width="340" height="130" fill="#031711" stroke="#facc15" stroke-width="1.5"/>
+                        <text x="16" y="24" font-family="Courier Prime, monospace" font-size="11" font-weight="bold" fill="#34d399">ESTADO DE OBRA FÍSICA EN TERRENO:</text>
+                        <rect x="16" y="36" width="308" height="22" fill="#05241b" stroke="#facc15" stroke-width="1.5"/>
+                        <rect x="18" y="38" width="6" height="18" fill="#b81d13"/>
+                        <text x="170" y="51" text-anchor="middle" font-family="Courier Prime, monospace" font-size="11" font-weight="bold" fill="#f4efe6">0.0001% EJECUTADO</text>
+                        <text x="16" y="82" font-family="Courier Prime, monospace" font-size="11" fill="#a7f3d0">• PROMESAS EN PANTALLA: ILIMITADAS</text>
+                        <text x="16" y="102" font-family="Courier Prime, monospace" font-size="11" fill="#facc15">• ENTREGA ESTIMADA: PRÓXIMO SIGLO</text>
+                    </g>
+                </svg>
+            `
+        };
+
+        /**
+         * ============================================================================
+         * 2. BASE DE DATOS DE NARRATIVA NO LINEAL (7 ELEMENTOS EN LA MESA)
+         * ============================================================================
+         */
+        const NARRATIVE_ITEMS = {
+            laptop: {
+                id: 'laptop',
+                badge: 'ESTACIÓN OFICIAL // COMITÉ MILAGRO',
+                badgeColor: 'bg-[#0d3b66] text-[#f4efe6]',
+                title: 'Laptop Oficial — Departamento de Soluciones Invisibles',
+                tooltip: 'Laptop del Comité Milagro (Tocar para encender)',
+                audioPath: CONFIG_ASSETS.audio1_intro,
+                speechText: '¡Hola! Bienvenido al Comité Milagro, donde será un milagro ver nuevamente tu casa tras el terremoto. ¿Para qué ladrillos reales cuando podemos darte un hermoso render en 3D? Gracias a nuestro algoritmo de paciencia ciudadana, te garantizamos soluciones habitacionales... ¡para el próximo siglo!',
+                htmlContent: `
+                    <div class="space-y-3">
+                        ${EDITORIAL_ILLUSTRATIONS.laptop}
+                        <div class="p-4 bg-[#ebe4d3] border-2 border-[#141414] mono text-xs text-[#141414] space-y-2">
+                            <div class="flex justify-between border-b border-[#141414] pb-1 font-bold text-[#0d3b66]">
+                                <span>PROMESAS_OS v2.6</span>
+                                <span>● ASESORÍA EN LÍNEA</span>
+                            </div>
+                            <p class="text-sm font-serif-editorial text-[#141414] leading-relaxed pt-1">
+                                "¡Hola! Bienvenido al <strong>Comité Milagro</strong>, donde será un milagro ver nuevamente tu casa tras el terremoto. ¿Para qué ladrillos reales cuando podemos darte un render en 3D? Gracias a nuestro algoritmo de paciencia ciudadana, te garantizamos soluciones habitacionales... ¡para el próximo siglo!"
+                            </p>
+                        </div>
+                    </div>
+                `,
+                links: []
+            },
+            revista: {
+                id: 'revista',
+                badge: 'PRENSA INVESTIGATIVA // $54.000 MILLONES',
+                badgeColor: 'bg-[#b81d13] text-[#f4efe6]',
+                title: '¡ALERTA DE FONDOS INVISIBLES! — Donaciones sin Rastro',
+                tooltip: 'Revista Investigativa (Tocar para ampliar noticia)',
+                audioPath: null,
+                speechText: 'Atención ciudadano: Alerta de fondos invisibles. Se detectaron más de 54 mil millones de pesos en donaciones para los damnificados del terremoto, pero nuestro sistema no encuentra la plata.',
+                htmlContent: `
+                    <div class="space-y-3">
+                        ${EDITORIAL_ILLUSTRATIONS.revista}
+                        <div class="p-4 bg-[#ebe4d3] border-2 border-[#b81d13] space-y-2">
+                            <div class="text-xs font-bold mono text-[#b81d13] uppercase">BOLETÍN URGENTE: DONACIONES SIN RASTRO</div>
+                            <p class="font-serif-editorial text-base font-bold text-[#141414]">
+                                "Se detectaron más de $54.000 millones de pesos en donaciones, pero el sistema no encuentra la plata."
+                            </p>
+                        </div>
+                        <p class="text-xs text-stone-800">
+                            Reportes judiciales y periodísticos exigen rendición de cuentas sobre los multimillonarios recursos recaudados para los damnificados tras el terremoto.
+                        </p>
+                    </div>
+                `,
+                links: [
+                    {
+                        label: 'SWI swissinfo.ch',
+                        url: 'https://www.swissinfo.ch/spa/la-justicia-de-colombia-ordena-a-la-primera-dama-rendir-cuentas-sobre-donaciones-por-terremoto/92341539'
+                    },
+                    {
+                        label: 'Carta de México',
+                        url: 'https://www.cartademexico.com/nota/justicia-de-colombia-pide-a-primera-dama-rendir-cuentas-sobre-donaciones-por-terremoto-acusan-falta-de-ayuda-en-zonas-afectadas'
+                    }
+                ]
+            },
+            foto1: {
+                id: 'foto1',
+                badge: 'EVIDENCIA FOTOGRÁFICA #01 // ZONA AFECTADA',
+                badgeColor: 'bg-[#141414] text-[#f4efe6]',
+                title: 'Plan "Cero Casas, Mil Promesas" — Testimonio Ciudadano',
+                tooltip: 'Fotografía #1: Viviendas afectadas (Tocar)',
+                audioPath: CONFIG_ASSETS.audio2_testimonio,
+                speechText: 'Nos dijeron que primero iban las sedes administrativas y las universidades tras el terremoto. Pero miren la gobernación: sigue agrietada. Si ellos no arreglan lo suyo, ¿cuándo van a mirar la casa de uno?',
+                htmlContent: `
+                    <div class="border-2 border-[#141414] bg-white p-2">
+                        <img id="modal-img-foto1" src="" alt="Evidencia Viviendas" class="w-full max-h-60 object-cover border border-stone-300">
+                        <div class="pt-2 text-[11px] mono text-stone-600">ARCHIVO FOTOGRÁFICO #01 — BARRIOS AFECTADOS EN MANIZALES</div>
+                    </div>
+                    <blockquote class="p-3.5 border-l-4 border-[#b81d13] bg-[#ebe4d3] italic font-serif-editorial text-[#141414]">
+                        "«Nos dijeron que primero iban las sedes administrativas y las universidades. Pero miren la gobernación: sigue agrietada. Si ellos no arreglan lo suyo, ¿cuándo van a mirar la casa de uno?»"
+                    </blockquote>
+                `,
+                links: [
+                    {
+                        label: 'Reporte Corporación Cívica de Caldas',
+                        url: 'https://www.mimanizalesdelalma.com/2026/reconstruir-manizales-despues-del-sismo-la-plata-las-obras-y-las-decisiones-que-siguen-pendientes/'
+                    }
+                ]
+            },
+            foto2: {
+                id: 'foto2',
+                badge: 'EVIDENCIA FOTOGRÁFICA #02 // SEDE ESTATAL',
+                badgeColor: 'bg-[#141414] text-[#f4efe6]',
+                title: 'Política de Equidad Estatal — Igualdad ante la Ruina',
+                tooltip: 'Fotografía #2: Gobernación agrietada (Tocar)',
+                audioPath: null,
+                speechText: 'Política de equidad estatal. Tranquilo, la Gobernación también sigue agrietada tras el terremoto. En nuestro gobierno la igualdad prima, inclusive ante la ruina.',
+                htmlContent: `
+                    <div class="border-2 border-[#141414] bg-white p-2">
+                        <img id="modal-img-foto2" src="" alt="Evidencia Gobernación" class="w-full max-h-60 object-cover border border-stone-300">
+                        <div class="pt-2 text-[11px] mono text-stone-600">ARCHIVO FOTOGRÁFICO #02 — INFRAESTRUCTURA PÚBLICA</div>
+                    </div>
+                    <div class="p-4 bg-[#ebe4d3] border-2 border-[#141414]">
+                        <div class="text-xs mono uppercase text-[#0d3b66] font-bold mb-1">BOLETÍN OFICIAL DE EQUIDAD</div>
+                        <p class="font-serif-editorial text-[#141414] font-bold">
+                            "Tranquilo, la Gobernación también sigue agrietada. En nuestro gobierno la igualdad prima, inclusive ante la ruina."
+                        </p>
+                    </div>
+                `,
+                links: []
+            },
+            expediente: {
+                id: 'expediente',
+                badge: 'AUDITORÍA FINANCIERA // ABANDONO NACIONAL',
+                badgeColor: 'bg-[#0d3b66] text-[#f4efe6]',
+                title: 'Manizales Sola ante la Emergencia: Obras Inconclusas y Deuda a 30 Años',
+                tooltip: 'Expediente Manila: Financiación Local (Tocar)',
+                audioPath: null,
+                speechText: 'Mientras el Gobierno Nacional deja a los municipios sin ayuda tras el terremoto, Manizales tuvo que reorientar 16 mil 31 millones de pesos dejando obras locales inconclusas para atender la emergencia, aprobar un cupo de crédito de hasta 220 mil millones y proponer comprometer el impuesto predial de los ciudadanos por los próximos 30 años.',
+                htmlContent: `
+                    <div class="space-y-3">
+                        ${EDITORIAL_ILLUSTRATIONS.expediente}
+                        <div class="p-4 bg-[#ebe4d3] border-2 border-[#0d3b66] space-y-2.5 text-xs sm:text-sm text-[#141414]">
+                            <div class="flex items-center justify-between border-b border-[#141414]/20 pb-1.5">
+                                <span class="font-bold mono text-[#0d3b66] uppercase">CARGA FINANCIERA ASUMIDA POR EL MUNICIPIO</span>
+                                <span class="px-2 py-0.5 text-[10px] font-bold bg-[#b81d13] text-[#f4efe6] mono">SIN APOYO CENTRAL</span>
+                            </div>
+                            <ul class="space-y-2 leading-snug">
+                                <li>
+                                    <strong class="text-[#b81d13] mono">1. Reorientación ($16.031M):</strong> El mismo día del terremoto, la Alcaldía trasladó este monto de partidas locales aún no comprometidas hacia el Fondo de Gestión del Riesgo, dejando obras municipales inconclusas para priorizar la emergencia.
+                                </li>
+                                <li>
+                                    <strong class="text-[#0d3b66] mono">2. Crédito público (hasta $220.000M):</strong> Cupo de endeudamiento autorizado por el Concejo para demoliciones, viviendas, servicios públicos y comerciantes (dinero aún no disponible en caja ni ejecutado).
+                                </li>
+                                <li>
+                                    <strong class="text-[#141414] mono">3. Anticipo predial a 30 años (hasta $200.000M):</strong> Propuesta para titularizar recaudo futuro del impuesto predial desde 2030, comprometiendo presupuestos de futuras administraciones ante la falta de recursos nacionales.
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                `,
+                links: [
+                    {
+                        label: 'Corporación Cívica de Caldas',
+                        url: 'https://www.mimanizalesdelalma.com/2026/reconstruir-manizales-despues-del-sismo-la-plata-las-obras-y-las-decisiones-que-siguen-pendientes/'
+                    }
+                ]
+            },
+            reel: {
+                id: 'reel',
+                badge: 'CONTROL POLÍTICO // DENUNCIA EN FACEBOOK',
+                badgeColor: 'bg-[#0d3b66] text-[#f4efe6]',
+                title: 'Denuncia Pública — Congresista Duvalier Sánchez sobre el Fondo Milagro',
+                tooltip: 'Smartphone: Denuncia de Duvalier Sánchez (Tocar)',
+                audioPath: null,
+                speechText: '',
+                silentVoice: true,
+                getHtmlContent: () => `
+                    <div class="space-y-3">
+                        <div class="p-3 bg-[#ebe4d3] border-2 border-[#141414] text-xs space-y-1">
+                            <div class="mono font-bold text-[#b81d13] uppercase">CONTROL POLÍTICO // REGISTRO AUDIOVISUAL</div>
+                            <p class="font-serif-editorial text-sm text-[#141414]">
+                                Intervención pública de <strong>Duvalier Sánchez</strong>, congresista de Colombia, denunciando públicamente las irregularidades en la gestión y ejecución del <strong>Fondo Milagro</strong>.
+                            </p>
+                        </div>
+
+                        <!-- Marco Móvil con Inserción Oficial de Facebook -->
+                        <div id="fb-embed-box" class="w-full flex justify-center bg-[#141414] p-3 border-2 border-[#141414]">
+                            <div class="w-[267px] h-[476px] bg-black overflow-hidden">
+                                <iframe
+                                    id="fb-reel-iframe"
+                                    src="${CONFIG_ASSETS.facebook_reel_embed_src}"
+                                    width="267"
+                                    height="476"
+                                    style="border:none;overflow:hidden"
+                                    scrolling="no"
+                                    frameborder="0"
+                                    allowfullscreen="true"
+                                    allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
+                                    allowFullScreen="true">
+                                </iframe>
+                            </div>
+                        </div>
+
+                        <div class="text-[11px] mono text-stone-700 border-t border-stone-400 pt-2">
+                            <strong>Fuente:</strong> Duvalier Sánchez, congresista de Colombia denunciando públicamente al Fondo Milagro.
+                        </div>
+                    </div>
+                `,
+                links: [
+                    {
+                        label: 'Ver Reel Directo en Facebook',
+                        url: CONFIG_ASSETS.facebook_reel_url
+                    }
+                ]
+            },
+            ticket: {
+                id: 'ticket',
+                badge: 'DIAGNÓSTICO FINAL // TURNO #84.920',
+                badgeColor: 'bg-[#b81d13] text-[#f4efe6]',
+                title: '¡Buena Suerte, Ciudadano! — Cola "No en esta vida"',
+                tooltip: 'Ticket Turno #84.920 (Tocar)',
+                audioPath: CONFIG_ASSETS.audio3_cierre,
+                speechText: 'El diagnóstico institucional es perfecto: Si las grandes estructuras del Estado —las universidades, las plazas y las sedes de gobierno— no han logrado demoler un solo bloque tras el terremoto, al ciudadano de a pie solo le queda trabajar más para volver a comprar su propia casa, ¡buena suerte! Todo marcha bien, en nuestra patria Milagro es la era de la prosperidad. Su turno en la fila es el número 84 mil 920.',
+                htmlContent: `
+                    <div class="space-y-3">
+                        ${EDITORIAL_ILLUSTRATIONS.ticket}
+                        <p class="font-serif-editorial text-[#141414] leading-relaxed">
+                            "El diagnóstico institucional es perfecto: Si las grandes estructuras del Estado —las universidades, las plazas y las sedes de gobierno— no han logrado demoler un solo bloque tras el terremoto, al ciudadano de a pie solo le queda trabajar más para volver a comprar su propia casa, ¡buena suerte! <strong>Todo marcha bien</strong>, en nuestra patria Milagro es la era de la prosperidad."
+                        </p>
+                    </div>
+                `,
+                links: [
+                    {
+                        label: 'Swissinfo ($54.000M)',
+                        url: 'https://www.swissinfo.ch/spa/la-justicia-de-colombia-ordena-a-la-primera-dama-rendir-cuentas-sobre-donaciones-por-terremoto/92341539'
+                    },
+                    {
+                        label: 'Presupuesto ($16.031M)',
+                        url: 'https://www.mimanizalesdelalma.com/2026/reconstruir-manizales-despues-del-sismo-la-plata-las-obras-y-las-decisiones-que-siguen-pendientes/'
+                    }
+                ]
+            }
+        };
+
+        // ============================================================================
+        // 3. MOTOR WEBAR UNIVERSAL (CÁMARA TRASERA + GIROSCOPIO iOS/ANDROID)
+        // ============================================================================
+        // 3. ESTADO GLOBAL Y ACTIVACIÓN DE CÁMARA WEBAR (iOS / ANDROID / ESCRITORIO)
+        // ============================================================================
+
+        const state = {
+            discovered: new Set(),
+            currentAudio: null,
+            activeItemKey: null,
+            isMasterMuted: false,
+            isBgMusicEnabled: true,
+            bgMusicAudio: null,
+            muzakCtx: null,
+            muzakInterval: null,
+            gyroEnabled: false,
+            gyroAlphaOffset: null,
+            gyroBetaOffset: null,
+            lastClockString: ''
+        };
+
+        const videoEl = document.getElementById('ar-camera-feed');
+        const camStatusBadge = document.getElementById('cam-status-badge');
+
+        async function launchExperience(useCamera) {
+            document.getElementById('splash-screen').classList.add('hidden');
+            document.getElementById('live-hud-top').classList.remove('hidden');
+            document.getElementById('live-hud-top').classList.add('flex');
+            document.getElementById('live-hud-bottom').classList.remove('hidden');
+
+            startOfficeBackgroundMusic();
+
+            if (useCamera && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia({
+                        video: { facingMode: { ideal: 'environment' } },
+                        audio: false
+                    });
+                    videoEl.srcObject = stream;
+                    scene.background = null; // Fondo transparente sobre cámara real
+                    woodDeskFallback.visible = false;
+                    camStatusBadge.textContent = 'CÁMARA WEBAR ACTIVA';
+
+                    // Solicitar permiso de giroscopio en iOS 13+
+                    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+                        try {
+                            const res = await DeviceOrientationEvent.requestPermission();
+                            if (res === 'granted') enableGyroscope();
+                        } catch (e) { /* Usuario mantuvo control táctil */ }
+                    } else {
+                        enableGyroscope();
+                    }
+                } catch (err) {
+                    activateDesktopDeskFallback('CÁMARA NO DISPONIBLE • MODO MESA');
+                }
+            } else {
+                activateDesktopDeskFallback('MODO ESCRITORIO • MESA DE AUDITORÍA');
+            }
+        }
+
+        function activateDesktopDeskFallback(label) {
+            videoEl.style.display = 'none';
+            scene.background = new THREE.Color(0x161311);
+            woodDeskFallback.visible = true;
+            camStatusBadge.textContent = label;
+        }
+
+        function enableGyroscope() {
+            window.addEventListener('deviceorientation', (e) => {
+                if (e.alpha === null || e.beta === null) return;
+                if (state.gyroAlphaOffset === null) {
+                    state.gyroAlphaOffset = e.alpha;
+                    state.gyroBetaOffset = e.beta;
+                }
+                state.gyroEnabled = true;
+                const dAlpha = THREE.MathUtils.degToRad(e.alpha - state.gyroAlphaOffset) * 0.35;
+                const dBeta = THREE.MathUtils.degToRad(e.beta - state.gyroBetaOffset) * 0.25;
+                arAnchorGroup.rotation.y = THREE.MathUtils.clamp(dAlpha, -0.45, 0.45);
+                arAnchorGroup.rotation.x = THREE.MathUtils.clamp(dBeta, -0.25, 0.25);
+            });
+        }
+
+        document.getElementById('btn-start-ar').addEventListener('click', () => launchExperience(true));
+        document.getElementById('btn-start-desktop').addEventListener('click', () => launchExperience(false));
+
+        // ============================================================================
+        // 4. ESCENA THREE.JS Y TEXTURAS PROCEDURALES + RELOJ EN VIVO
+        // ============================================================================
+
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+        camera.position.set(0, 4.3, 5.7);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        container.appendChild(renderer.domElement);
+
+        const controls = new THREE.OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.06;
+        controls.maxPolarAngle = Math.PI / 2 - 0.05;
+        controls.minDistance = 2.0;
+        controls.maxDistance = 10.5;
+        controls.target.set(0, 0.25, 0.35);
+
+        // Iluminación realista
+        const hemiLight = new THREE.HemisphereLight(0xfffbeb, 0x292524, 1.05);
+        scene.add(hemiLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffedd5, 1.8);
+        dirLight.position.set(-2.5, 5.5, 2.5);
+        dirLight.castShadow = true;
+        dirLight.shadow.mapSize.width = 2048;
+        dirLight.shadow.mapSize.height = 2048;
+        scene.add(dirLight);
+
+        const arAnchorGroup = new THREE.Group();
+        scene.add(arAnchorGroup);
+
+        // Plano receptor de sombras reales en modo cámara WebAR
+        const shadowCatcher = new THREE.Mesh(
+            new THREE.PlaneGeometry(14, 14),
+            new THREE.ShadowMaterial({ opacity: 0.42 })
+        );
+        shadowCatcher.rotation.x = -Math.PI / 2;
+        shadowCatcher.receiveShadow = true;
+        arAnchorGroup.add(shadowCatcher);
+
+        // Escritorio de madera fotorrealista para modo sin cámara
+        function createWoodDeskTexture() {
+            const c = document.createElement('canvas');
+            c.width = 512; c.height = 512;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#2b1b12';
+            ctx.fillRect(0, 0, 512, 512);
+            for (let i = 0; i < 220; i++) {
+                ctx.fillStyle = i % 2 === 0 ? 'rgba(15, 8, 4, 0.32)' : 'rgba(68, 42, 26, 0.22)';
+                ctx.fillRect(0, Math.random() * 512, 512, 1 + Math.random() * 4);
+            }
+            const t = new THREE.CanvasTexture(c);
+            t.wrapS = t.wrapT = THREE.RepeatWrapping;
+            t.repeat.set(3, 3);
+            return t;
+        }
+        const woodDeskFallback = new THREE.Mesh(
+            new THREE.BoxGeometry(10.5, 0.25, 6.2),
+            new THREE.MeshStandardMaterial({ map: createWoodDeskTexture(), roughness: 0.72 })
+        );
+        woodDeskFallback.position.set(0, -0.13, 0.35);
+        woodDeskFallback.receiveShadow = true;
+        woodDeskFallback.visible = false;
+        arAnchorGroup.add(woodDeskFallback);
+
+        // --- Textura Dinámica de Pantalla de Laptop con Fecha y Hora Grande en Vivo ---
+        const laptopCanvas = document.createElement('canvas');
+        laptopCanvas.width = 1024;
+        laptopCanvas.height = 640;
+        const laptopCtx = laptopCanvas.getContext('2d');
+        const laptopScreenTex = new THREE.CanvasTexture(laptopCanvas);
+
+        function updateLaptopLiveClockTexture() {
+            const now = new Date();
+            const dateStr = now.toLocaleDateString('es-CO', {
+                weekday: 'short',
+                day: '2-digit',
+                month: 'short',
+                year: 'numeric'
+            }).toUpperCase();
+            const timeStr = now.toLocaleTimeString('es-CO', {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: true
+            }).toUpperCase();
+
+            const combinedKey = `${dateStr}|${timeStr}`;
+            if (combinedKey === state.lastClockString) return;
+            state.lastClockString = combinedKey;
+
+            const ctx = laptopCtx;
+            // Fondo verde oscuro terminal gubernamental
+            ctx.fillStyle = '#05241b';
+            ctx.fillRect(0, 0, 1024, 640);
+
+            // Cuadrícula sutil
+            ctx.strokeStyle = 'rgba(52, 211, 153, 0.12)';
+            ctx.lineWidth = 1;
+            for (let x = 0; x < 1024; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 640); ctx.stroke(); }
+            for (let y = 0; y < 640; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1024, y); ctx.stroke(); }
+
+            // Barra superior OS
+            ctx.fillStyle = '#0d3b66';
+            ctx.fillRect(0, 0, 1024, 54);
+            ctx.fillStyle = '#f4efe6';
+            ctx.font = 'bold 21px "Courier Prime", monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText('COMITÉ MILAGRO // PROMESAS_OS v2.6', 24, 34);
+
+            // Fecha y Hora GRANDE en tiempo real
+            ctx.fillStyle = '#facc15';
+            ctx.font = 'bold 42px "Courier Prime", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(dateStr, 512, 132);
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 88px "Courier Prime", monospace';
+            ctx.fillText(timeStr, 512, 228);
+
+            // Línea divisoria
+            ctx.strokeStyle = '#34d399';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(90, 265);
+            ctx.lineTo(934, 265);
+            ctx.stroke();
+
+            // Mensaje institucional
+            ctx.fillStyle = '#34d399';
+            ctx.font = 'bold 54px "Inter", sans-serif';
+            ctx.fillText('TODO MARCHA BIEN', 512, 345);
+
+            // Barra de avance 0.0001%
+            ctx.strokeStyle = '#facc15';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(182, 395, 660, 48);
+            ctx.fillStyle = '#facc15';
+            ctx.fillRect(188, 401, 16, 36);
+
+            ctx.fillStyle = '#f4efe6';
+            ctx.font = 'bold 24px "Courier Prime", monospace';
+            ctx.fillText('AVANCE RECONSTRUCCIÓN TERREMOTO: 0.0001%', 512, 495);
+
+            ctx.fillStyle = '#a7f3d0';
+            ctx.font = '20px "Courier Prime", monospace';
+            ctx.fillText('[ TOCA LA LAPTOP PARA ESCUCHAR AL COMITÉ ]', 512, 565);
+
+            laptopScreenTex.needsUpdate = true;
+        }
+        updateLaptopLiveClockTexture();
+
+        // Texturas de los demás elementos sobre la mesa
+        function createMagazineTex() {
+            const c = document.createElement('canvas');
+            c.width = 1024; c.height = 720;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#f4efe6';
+            ctx.fillRect(0, 0, 1024, 720);
+
+            // Cuadrícula editorial de fondo
+            ctx.strokeStyle = 'rgba(13, 59, 102, 0.14)';
+            ctx.lineWidth = 1;
+            for (let x = 0; x < 1024; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 720); ctx.stroke(); }
+            for (let y = 0; y < 720; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1024, y); ctx.stroke(); }
+
+            // Pliegue central
+            const g = ctx.createLinearGradient(490, 0, 534, 0);
+            g.addColorStop(0, 'rgba(0,0,0,0)');
+            g.addColorStop(0.5, 'rgba(0,0,0,0.32)');
+            g.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(490, 0, 44, 720);
+
+            // Cabecera prensa
+            ctx.fillStyle = '#141414';
+            ctx.fillRect(34, 34, 442, 54);
+            ctx.fillStyle = '#f4efe6';
+            ctx.font = 'bold 26px "Playfair Display", Georgia, serif';
+            ctx.fillText('DIARIO OFICIAL DE LA RUINA', 48, 70);
+
+            // Ilustración de lupa y billetes desapareciendo (Página Izquierda)
+            ctx.strokeStyle = '#141414';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(42, 112, 220, 110);
+            ctx.setLineDash([8, 6]);
+            ctx.strokeRect(66, 134, 220, 110);
+            ctx.setLineDash([]);
+
+            // Lupa editorial
+            ctx.fillStyle = 'rgba(184, 29, 19, 0.12)';
+            ctx.beginPath();
+            ctx.arc(335, 185, 68, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = '#141414';
+            ctx.lineWidth = 7;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(384, 234);
+            ctx.lineTo(445, 295);
+            ctx.stroke();
+
+            ctx.fillStyle = '#b81d13';
+            ctx.font = 'bold 34px "Inter", sans-serif';
+            ctx.fillText('¡FONDOS INVISIBLES!', 34, 360);
+            ctx.fillStyle = '#141414';
+            ctx.font = 'bold 22px "Playfair Display", Georgia, serif';
+            ctx.fillText('$54.000 millones sin rastro', 34, 398);
+
+            // Sello rojo inclinado
+            ctx.save();
+            ctx.translate(245, 535);
+            ctx.rotate(-0.12);
+            ctx.strokeStyle = '#b81d13';
+            ctx.lineWidth = 6;
+            ctx.strokeRect(-165, -36, 330, 72);
+            ctx.fillStyle = '#b81d13';
+            ctx.font = 'bold 26px "Courier Prime", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('SIN TRAZABILIDAD', 0, 9);
+            ctx.restore();
+
+            // Página Derecha: Diagrama técnico de desvío
+            ctx.textAlign = 'left';
+            ctx.fillStyle = '#0d3b66';
+            ctx.fillRect(556, 36, 420, 44);
+            ctx.fillStyle = '#f4efe6';
+            ctx.font = 'bold 20px "Courier Prime", monospace';
+            ctx.fillText('INFORME SWISSINFO / CALDAS', 572, 65);
+
+            ctx.fillStyle = '#b81d13';
+            ctx.fillRect(556, 110, 420, 210);
+            ctx.fillStyle = '#f4efe6';
+            ctx.font = 'bold 52px "Courier Prime", monospace';
+            ctx.fillText('$54.000 M', 585, 210);
+            ctx.font = 'bold 20px "Courier Prime", monospace';
+            ctx.fillText('DONACIONES TERREMOTO', 585, 255);
+
+            ctx.fillStyle = '#141414';
+            ctx.font = 'bold 22px "Courier Prime", monospace';
+            ctx.fillText('[ TOCAR PARA AMPLIAR INFORME ]', 560, 410);
+            return new THREE.CanvasTexture(c);
+        }
+
+        function createPolaroidTex(label, sub, imagePath) {
+            const c = document.createElement('canvas');
+            c.width = 512; c.height = 600;
+            const ctx = c.getContext('2d');
+            const tex = new THREE.CanvasTexture(c);
+
+            const drawFrame = (img = null) => {
+                ctx.fillStyle = '#f4efe6';
+                ctx.fillRect(0, 0, 512, 600);
+                ctx.fillStyle = '#1c1917';
+                ctx.fillRect(34, 34, 444, 430);
+
+                if (img) {
+                    const scale = Math.max(444 / img.width, 430 / img.height);
+                    const w = img.width * scale;
+                    const h = img.height * scale;
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.rect(34, 34, 444, 430);
+                    ctx.clip();
+                    ctx.drawImage(img, 34 + (444 - w) / 2, 34 + (430 - h) / 2, w, h);
+                    ctx.restore();
+                } else {
+                    ctx.fillStyle = '#e6dec8';
+                    ctx.font = 'bold 22px "Courier Prime", monospace';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('[ ARCHIVO FOTOGRÁFICO ]', 256, 235);
+                    ctx.font = '16px "Inter", sans-serif';
+                    ctx.fillText('Toca para inspeccionar evidencia', 256, 275);
+                }
+
+                ctx.textAlign = 'left';
+                ctx.fillStyle = '#141414';
+                ctx.font = 'bold 22px "Courier Prime", monospace';
+                ctx.fillText(label, 34, 515);
+                ctx.fillStyle = '#57534e';
+                ctx.font = '16px "Inter", sans-serif';
+                ctx.fillText(sub, 34, 550);
+                tex.needsUpdate = true;
+            };
+
+            drawFrame();
+            const loader = new Image();
+            loader.onload = () => drawFrame(loader);
+            loader.src = imagePath;
+            return tex;
+        }
+
+        function createFolderTex() {
+            const c = document.createElement('canvas');
+            c.width = 768; c.height = 960;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#d6b37c';
+            ctx.fillRect(0, 0, 768, 960);
+
+            // Etiqueta superior
+            ctx.fillStyle = '#f4efe6';
+            ctx.fillRect(55, 65, 658, 125);
+            ctx.strokeStyle = '#141414';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(55, 65, 658, 125);
+
+            ctx.fillStyle = '#141414';
+            ctx.font = 'bold 28px "Courier Prime", monospace';
+            ctx.fillText('EXPEDIENTE: EMERGENCIA MANIZALES', 80, 118);
+            ctx.fillText('TRASLADO LOCAL: $16.031 MILLONES', 80, 162);
+
+            // Plano técnico ilustrado en el expediente
+            ctx.fillStyle = '#ebe4d3';
+            ctx.fillRect(55, 225, 658, 340);
+            ctx.strokeStyle = '#141414';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(55, 225, 658, 340);
+
+            // Obra local inconclusa wireframe
+            ctx.strokeStyle = '#0d3b66';
+            ctx.lineWidth = 4;
+            ctx.setLineDash([8, 6]);
+            ctx.beginPath();
+            ctx.moveTo(155, 285); ctx.lineTo(95, 340); ctx.lineTo(215, 340); ctx.closePath();
+            ctx.strokeRect(110, 340, 90, 85);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.fillStyle = '#0d3b66';
+            ctx.font = 'bold 18px "Courier Prime", monospace';
+            ctx.fillText('OBRA LOCAL', 95, 460);
+            ctx.fillText('INCONCLUSA', 95, 484);
+
+            // Flecha roja hacia Fondo de Riesgo
+            ctx.strokeStyle = '#b81d13';
+            ctx.lineWidth = 8;
+            ctx.beginPath();
+            ctx.moveTo(245, 375); ctx.lineTo(445, 375);
+            ctx.moveTo(425, 355); ctx.lineTo(448, 375); ctx.lineTo(425, 395);
+            ctx.stroke();
+
+            ctx.fillStyle = '#b81d13';
+            ctx.font = 'bold 20px "Courier Prime", monospace';
+            ctx.fillText('$16.031M', 295, 352);
+
+            ctx.fillStyle = '#141414';
+            ctx.font = 'bold 19px "Courier Prime", monospace';
+            ctx.fillText('FONDO RIESGO', 475, 345);
+            ctx.fillText('+ DEUDA $220K M', 475, 385);
+            ctx.fillText('+ PREDIAL 30A', 475, 425);
+
+            // Barra de respaldo nacional
+            ctx.fillStyle = '#0d3b66';
+            ctx.fillRect(55, 590, 658, 120);
+            ctx.strokeStyle = '#f4efe6';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(85, 635, 598, 46);
+            ctx.fillStyle = '#f4efe6';
+            ctx.font = 'bold 25px "Courier Prime", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('RESPALDO NACIONAL: EN ESPERA', 384, 667);
+
+            // Sello gigante rojo DEUDA MUNICIPAL
+            ctx.save();
+            ctx.translate(390, 815);
+            ctx.rotate(-0.18);
+            ctx.fillStyle = 'rgba(244, 239, 230, 0.85)';
+            ctx.fillRect(-255, -52, 510, 104);
+            ctx.strokeStyle = '#b81d13';
+            ctx.lineWidth = 10;
+            ctx.strokeRect(-255, -52, 510, 104);
+            ctx.fillStyle = '#b81d13';
+            ctx.font = 'bold 48px "Courier Prime", monospace';
+            ctx.fillText('DEUDA MUNICIPAL', 0, 16);
+            ctx.restore();
+            return new THREE.CanvasTexture(c);
+        }
+
+        function createTicketTex() {
+            const c = document.createElement('canvas');
+            c.width = 512; c.height = 512;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#f4efe6';
+            ctx.fillRect(0, 0, 512, 512);
+            ctx.strokeStyle = '#141414';
+            ctx.lineWidth = 12;
+            ctx.strokeRect(16, 16, 480, 480);
+
+            // Líneas punteadas de corte térmico
+            ctx.setLineDash([10, 8]);
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(24, 115); ctx.lineTo(488, 115);
+            ctx.moveTo(24, 410); ctx.lineTo(488, 410);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.fillStyle = '#0d3b66';
+            ctx.font = 'bold 30px "Courier Prime", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('COMITÉ MILAGRO', 256, 78);
+
+            ctx.fillStyle = '#141414';
+            ctx.font = 'bold 20px "Courier Prime", monospace';
+            ctx.fillText('SU TURNO EN LA FILA ES:', 256, 165);
+
+            ctx.fillStyle = '#b81d13';
+            ctx.font = 'bold 84px "Courier Prime", monospace';
+            ctx.fillText('#84.920', 256, 268);
+
+            ctx.fillStyle = '#141414';
+            ctx.font = 'bold 21px "Courier Prime", monospace';
+            ctx.fillText('ESPERA: "NO EN ESTA VIDA"', 256, 355);
+
+            // Código de barras simulado
+            for (let x = 76; x < 436; x += 12) {
+                ctx.fillRect(x, 428, (x % 24 === 0) ? 7 : 3, 44);
+            }
+            return new THREE.CanvasTexture(c);
+        }
+
+        function createPhoneReelTex() {
+            const c = document.createElement('canvas');
+            c.width = 512; c.height = 900;
+            const ctx = c.getContext('2d');
+            const grad = ctx.createLinearGradient(0, 0, 0, 900);
+            grad.addColorStop(0, '#0d3b66');
+            grad.addColorStop(1, '#141414');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 512, 900);
+
+            ctx.fillStyle = '#f4efe6';
+            ctx.font = 'bold 28px "Courier Prime", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('CONTROL POLÍTICO', 256, 120);
+            ctx.font = '20px "Courier Prime", monospace';
+            ctx.fillText('DENUNCIA EN FACEBOOK', 256, 155);
+
+            ctx.fillStyle = 'rgba(244,239,230,0.95)';
+            ctx.beginPath();
+            ctx.arc(256, 440, 75, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#b81d13';
+            ctx.beginPath();
+            ctx.moveTo(235, 405);
+            ctx.lineTo(295, 440);
+            ctx.lineTo(235, 475);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#f4efe6';
+            ctx.font = 'bold 24px "Inter", sans-serif';
+            ctx.fillText('Toca para reproducir', 256, 595);
+            ctx.fillText('video de denuncia', 256, 630);
+            return new THREE.CanvasTexture(c);
+        }
+
+        function createPhoneDenunciaTex() {
+            const c = document.createElement('canvas');
+            c.width = 512; c.height = 900;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#0d3b66';
+            ctx.fillRect(0, 0, 512, 900);
+
+            ctx.fillStyle = '#b81d13';
+            ctx.fillRect(0, 60, 512, 70);
+            ctx.fillStyle = '#f4efe6';
+            ctx.font = 'bold 28px "Courier Prime", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('DENUNCIA EN FACEBOOK', 256, 105);
+
+            ctx.fillStyle = '#f4efe6';
+            ctx.beginPath();
+            ctx.arc(256, 420, 78, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.fillStyle = '#b81d13';
+            ctx.beginPath();
+            ctx.moveTo(234, 382);
+            ctx.lineTo(298, 420);
+            ctx.lineTo(234, 458);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = '#f4efe6';
+            ctx.font = 'bold 26px "Inter", sans-serif';
+            ctx.fillText('Control Político:', 256, 575);
+            ctx.fillText('Denuncia de Senador', 256, 615);
+            ctx.font = '20px "Courier Prime", monospace';
+            ctx.fillStyle = '#facc15';
+            ctx.fillText('[ TOCAR PARA VER VIDEO ]', 256, 680);
+            return new THREE.CanvasTexture(c);
+        }
+
+        function createTicketTex() {
+            const c = document.createElement('canvas');
+            c.width = 512; c.height = 512;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#facc15';
+            ctx.fillRect(0, 0, 512, 512);
+            ctx.strokeStyle = '#141414';
+            ctx.lineWidth = 14;
+            ctx.strokeRect(18, 18, 476, 476);
+
+            ctx.fillStyle = '#141414';
+            ctx.font = 'bold 32px "Courier Prime", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText('SU TURNO EN LA FILA:', 256, 110);
+            ctx.fillStyle = '#b81d13';
+            ctx.font = 'bold 92px "Courier Prime", monospace';
+            ctx.fillText('84.920', 256, 255);
+            ctx.fillStyle = '#141414';
+            ctx.font = 'bold 24px "Courier Prime", monospace';
+            ctx.fillText('"NO EN ESTA VIDA"', 256, 345);
+            ctx.font = '18px "Inter", sans-serif';
+            ctx.fillText('Tocar para diagnóstico final', 256, 420);
+            return new THREE.CanvasTexture(c);
+        }
+
+        // ============================================================================
+        // 5. CONSTRUCCIÓN DE LOS 7 OBJETOS INTERACTIVOS SOBRE LA MESA
+        // ============================================================================
+
+        const interactiveMeshes = [];
+
+        function registerInteractive(mesh, itemKey) {
+            mesh.userData.itemKey = itemKey;
+            interactiveMeshes.push(mesh);
+        }
+
+        // 1. Laptop Comité Milagro (Centro)
+        const laptopGroup = new THREE.Group();
+        laptopGroup.position.set(0, 0, -0.45);
+        const metalMat = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.35, metalness: 0.7 });
+
+        const baseMesh = new THREE.Mesh(new THREE.BoxGeometry(2.25, 0.08, 1.5), metalMat);
+        baseMesh.position.y = 0.04;
+        baseMesh.castShadow = true;
+        registerInteractive(baseMesh, 'laptop');
+        laptopGroup.add(baseMesh);
+
+        const screenPivot = new THREE.Group();
+        screenPivot.position.set(0, 0.08, -0.73);
+        screenPivot.rotation.x = -0.22;
+
+        const lidMesh = new THREE.Mesh(new THREE.BoxGeometry(2.25, 1.44, 0.06), metalMat);
+        lidMesh.position.set(0, 0.72, 0);
+        lidMesh.castShadow = true;
+        registerInteractive(lidMesh, 'laptop');
+        screenPivot.add(lidMesh);
+
+        const displayMesh = new THREE.Mesh(
+            new THREE.PlaneGeometry(2.12, 1.32),
+            new THREE.MeshBasicMaterial({ map: laptopScreenTex })
+        );
+        displayMesh.position.set(0, 0.72, 0.032);
+        registerInteractive(displayMesh, 'laptop');
+        screenPivot.add(displayMesh);
+
+        laptopGroup.add(screenPivot);
+        arAnchorGroup.add(laptopGroup);
+
+        // 2. Revista Investigativa ($54.000M)
+        const magazineMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(1.75, 0.03, 1.25),
+            new THREE.MeshStandardMaterial({ map: createMagazineTex(), roughness: 0.85 })
+        );
+        magazineMesh.position.set(-2.05, 0.018, 0.35);
+        magazineMesh.rotation.y = 0.28;
+        magazineMesh.castShadow = true;
+        registerInteractive(magazineMesh, 'revista');
+        arAnchorGroup.add(magazineMesh);
+
+        // 3. Fotografía #1: Viviendas afectadas
+        const foto1Tex = createPolaroidTex('EVIDENCIA #01: VIVIENDAS', 'Plan "Cero Casas, Mil Promesas"', CONFIG_ASSETS.foto1_viviendas);
+        const foto1Mesh = new THREE.Mesh(
+            new THREE.BoxGeometry(0.95, 0.015, 1.12),
+            new THREE.MeshStandardMaterial({
+                map: foto1Tex,
+                roughness: 0.45
+            })
+        );
+        foto1Mesh.position.set(-1.15, 0.012, 1.5);
+        foto1Mesh.rotation.y = -0.22;
+        foto1Mesh.castShadow = true;
+        registerInteractive(foto1Mesh, 'foto1');
+        arAnchorGroup.add(foto1Mesh);
+
+        // 4. Fotografía #2: Gobernación agrietada
+        const foto2Tex = createPolaroidTex('EVIDENCIA #02: GOBERNACIÓN', 'Igualdad inclusive ante la ruina', CONFIG_ASSETS.foto2_gobernacion);
+        const foto2Mesh = new THREE.Mesh(
+            new THREE.BoxGeometry(0.95, 0.015, 1.12),
+            new THREE.MeshStandardMaterial({
+                map: foto2Tex,
+                roughness: 0.45
+            })
+        );
+        foto2Mesh.position.set(1.25, 0.012, 1.45);
+        foto2Mesh.rotation.y = 0.25;
+        foto2Mesh.castShadow = true;
+        registerInteractive(foto2Mesh, 'foto2');
+        arAnchorGroup.add(foto2Mesh);
+
+        // 5. Expediente Manila REORIENTADO ($16.031M)
+        const folderMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(1.38, 0.05, 1.72),
+            new THREE.MeshStandardMaterial({ map: createFolderTex(), roughness: 0.88 })
+        );
+        folderMesh.position.set(2.15, 0.028, 0.15);
+        folderMesh.rotation.y = -0.32;
+        folderMesh.castShadow = true;
+        registerInteractive(folderMesh, 'expediente');
+        arAnchorGroup.add(folderMesh);
+
+        // 6. Smartphone Denuncia Senador en Facebook
+        const phoneGroup = new THREE.Group();
+        phoneGroup.position.set(-1.85, 0.03, -0.95);
+        phoneGroup.rotation.y = 0.42;
+        const phoneBody = new THREE.Mesh(
+            new THREE.BoxGeometry(0.68, 0.05, 1.22),
+            new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.3, metalness: 0.8 })
+        );
+        phoneBody.castShadow = true;
+        registerInteractive(phoneBody, 'reel');
+        phoneGroup.add(phoneBody);
+
+        const phoneScreen = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.62, 1.14),
+            new THREE.MeshBasicMaterial({ map: createPhoneDenunciaTex() })
+        );
+        phoneScreen.rotation.x = -Math.PI / 2;
+        phoneScreen.position.y = 0.027;
+        registerInteractive(phoneScreen, 'reel');
+        phoneGroup.add(phoneScreen);
+        arAnchorGroup.add(phoneGroup);
+
+        // 7. Ticket Turno #84.920
+        const ticketMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(0.76, 0.02, 0.76),
+            new THREE.MeshStandardMaterial({ map: createTicketTex(), roughness: 0.6 })
+        );
+        ticketMesh.position.set(0.05, 0.015, 1.68);
+        ticketMesh.rotation.y = 0.06;
+        ticketMesh.castShadow = true;
+        registerInteractive(ticketMesh, 'ticket');
+        arAnchorGroup.add(ticketMesh);
+
+        // ============================================================================
+        // 6. AUDIO: VOZ FEMENINA NATURAL (SIN REPETICIÓN) + MÚSICA DE OFICINA
+        // ============================================================================
+
+        const btnMasterAudio = document.getElementById('btn-toggle-master-audio');
+        const masterAudioDot = document.getElementById('master-audio-dot');
+        const masterAudioLabel = document.getElementById('master-audio-label');
+        const btnBgMusic = document.getElementById('btn-toggle-bg-music');
+        const bgMusicLabel = document.getElementById('bg-music-label');
+
+        let cachedVoices = [];
+        if ('speechSynthesis' in window) {
+            cachedVoices = window.speechSynthesis.getVoices();
+            window.speechSynthesis.onvoiceschanged = () => {
+                cachedVoices = window.speechSynthesis.getVoices();
+            };
+        }
+
+        function getNaturalFemaleVoice() {
+            const voices = cachedVoices.length ? cachedVoices : window.speechSynthesis.getVoices();
+            const esVoices = voices.filter(v => v.lang.toLowerCase().startsWith('es'));
+            if (!esVoices.length) return null;
+
+            const preferred = [
+                'sabina', 'dalia', 'salomé', 'salome', 'paulina', 'mónica', 'monica',
+                'lucía', 'lucia', 'elvira', 'jimena', 'camila', 'google español', 'natural', 'neural'
+            ];
+            for (const key of preferred) {
+                const found = esVoices.find(v => v.name.toLowerCase().includes(key));
+                if (found) return found;
+            }
+            return esVoices.find(v => !/jorge|carlos|diego|pablo|raul|male|hombre|alonso|tomas/i.test(v.name)) || esVoices[0];
+        }
+
+        function stopVoiceAudio() {
+            if (state.currentAudio) {
+                state.currentAudio.onended = null;
+                state.currentAudio.onerror = null;
+                state.currentAudio.pause();
+                state.currentAudio.currentTime = 0;
+                state.currentAudio = null;
+            }
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+            }
+        }
+
+        function playItemAudioOnce(item) {
+            stopVoiceAudio();
+            if (state.isMasterMuted || !item || item.silentVoice) return;
+
+            if (item.audioPath) {
+                const audio = new Audio(item.audioPath);
+                audio.loop = false; // Garantiza que no se repita al terminar
+                let fallbackTriggered = false;
+                audio.onerror = () => {
+                    if (!fallbackTriggered) {
+                        fallbackTriggered = true;
+                        speakFemaleOnce(item.speechText);
+                    }
+                };
+                audio.onended = () => {
+                    state.currentAudio = null;
+                };
+                state.currentAudio = audio;
+                audio.play().catch(() => {
+                    if (!fallbackTriggered) {
+                        fallbackTriggered = true;
+                        speakFemaleOnce(item.speechText);
+                    }
+                });
+                return;
+            }
+
+            speakFemaleOnce(item.speechText);
+        }
+
+        function speakFemaleOnce(text) {
+            if (state.isMasterMuted || !text || !('speechSynthesis' in window)) return;
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'es-CO';
+            utterance.rate = 1.03;
+            utterance.pitch = 1.12;
+            const voice = getNaturalFemaleVoice();
+            if (voice) utterance.voice = voice;
+            window.speechSynthesis.speak(utterance);
+        }
+
+        // Música de Oficina (MP3 o Muzak ambiental procedural)
+        function startOfficeBackgroundMusic() {
+            if (state.isMasterMuted || !state.isBgMusicEnabled) return;
+            if (CONFIG_ASSETS.audio_fondo_oficina) {
+                if (!state.bgMusicAudio) {
+                    const bg = new Audio(CONFIG_ASSETS.audio_fondo_oficina);
+                    bg.loop = true;
+                    bg.volume = 0.2;
+                    bg.onerror = () => {
+                        state.bgMusicAudio = null;
+                        startProceduralMuzak();
+                    };
+                    state.bgMusicAudio = bg;
+                }
+                state.bgMusicAudio.play().catch(() => startProceduralMuzak());
+                return;
+            }
+            startProceduralMuzak();
+        }
+
+        function startProceduralMuzak() {
+            if (state.muzakInterval || state.isMasterMuted || !state.isBgMusicEnabled) return;
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            if (!state.muzakCtx) state.muzakCtx = new AudioCtx();
+            if (state.muzakCtx.state === 'suspended') state.muzakCtx.resume();
+
+            const chords = [
+                [174.61, 220.00, 261.63, 329.63],
+                [164.81, 196.00, 246.94, 293.66],
+                [146.83, 174.61, 220.00, 261.63],
+                [130.81, 164.81, 196.00, 246.94]
+            ];
+            let step = 0;
+
+            const playStep = () => {
+                if (state.isMasterMuted || !state.isBgMusicEnabled || !state.muzakCtx) return;
+                const now = state.muzakCtx.currentTime;
+                const chord = chords[step % chords.length];
+                step++;
+                chord.forEach((freq, idx) => {
+                    const osc = state.muzakCtx.createOscillator();
+                    const gain = state.muzakCtx.createGain();
+                    const filter = state.muzakCtx.createBiquadFilter();
+                    osc.type = idx === 0 ? 'sine' : 'triangle';
+                    osc.frequency.setValueAtTime(freq, now);
+                    filter.type = 'lowpass';
+                    filter.frequency.setValueAtTime(650, now);
+                    gain.gain.setValueAtTime(0.0001, now);
+                    gain.gain.linearRampToValueAtTime(0.016, now + 0.35);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, now + 2.5);
+                    osc.connect(filter);
+                    filter.connect(gain);
+                    gain.connect(state.muzakCtx.destination);
+                    osc.start(now + idx * 0.05);
+                    osc.stop(now + 2.6);
+                });
+            };
+            playStep();
+            state.muzakInterval = setInterval(playStep, 2600);
+        }
+
+        function stopOfficeBackgroundMusic() {
+            if (state.bgMusicAudio) state.bgMusicAudio.pause();
+            if (state.muzakInterval) {
+                clearInterval(state.muzakInterval);
+                state.muzakInterval = null;
+            }
+        }
+
+        btnMasterAudio.addEventListener('click', () => {
+            state.isMasterMuted = !state.isMasterMuted;
+            if (state.isMasterMuted) {
+                stopVoiceAudio();
+                stopOfficeBackgroundMusic();
+                masterAudioDot.className = 'w-2.5 h-2.5 bg-[#b81d13] border border-[#141414]';
+                masterAudioLabel.textContent = '🔇 TODO SILENCIADO (ACTIVAR)';
+            } else {
+                masterAudioDot.className = 'w-2.5 h-2.5 bg-[#15803d] border border-[#141414]';
+                masterAudioLabel.textContent = '🔊 AUDIO ACTIVO (SILENCIAR TODO)';
+                if (state.isBgMusicEnabled) startOfficeBackgroundMusic();
+            }
+        });
+
+        btnBgMusic.addEventListener('click', () => {
+            state.isBgMusicEnabled = !state.isBgMusicEnabled;
+            if (state.isBgMusicEnabled) {
+                bgMusicLabel.textContent = '🎵 MÚSICA OFICINA: ON';
+                if (!state.isMasterMuted) startOfficeBackgroundMusic();
+            } else {
+                bgMusicLabel.textContent = '🎵 MÚSICA OFICINA: OFF';
+                stopOfficeBackgroundMusic();
+            }
+        });
+
+        // ============================================================================
+        // 7. INTERACCIÓN TÁCTIL / RATÓN + PANTALLA FINAL Y FORO EMBEBIDO
+        // ============================================================================
+
+        const raycaster = new THREE.Raycaster();
+        const pointer = new THREE.Vector2();
+        const tooltip = document.getElementById('hover-tooltip');
+        const tooltipText = document.getElementById('tooltip-text');
+        let downPos = { x: 0, y: 0 };
+
+        function isAnyOverlayOpen() {
+            return !document.getElementById('splash-screen').classList.contains('hidden') ||
+                   !document.getElementById('evidence-modal').classList.contains('hidden') ||
+                   !document.getElementById('final-screen').classList.contains('hidden') ||
+                   !document.getElementById('forum-modal').classList.contains('hidden');
+        }
+
+        window.addEventListener('pointermove', (e) => {
+            if (isAnyOverlayOpen()) {
+                tooltip.classList.add('opacity-0');
+                return;
+            }
+            pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+            pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(pointer, camera);
+            const hits = raycaster.intersectObjects(interactiveMeshes, true);
+            if (hits.length > 0) {
+                let obj = hits[0].object;
+                while (obj && !obj.userData.itemKey) obj = obj.parent;
+                if (obj && obj.userData.itemKey) {
+                    tooltipText.textContent = NARRATIVE_ITEMS[obj.userData.itemKey].tooltip;
+                    tooltip.style.left = `${e.clientX}px`;
+                    tooltip.style.top = `${e.clientY}px`;
+                    tooltip.classList.remove('opacity-0');
+                    document.body.style.cursor = 'pointer';
+                    return;
+                }
+            }
+            tooltip.classList.add('opacity-0');
+            document.body.style.cursor = 'grab';
+        });
+
+        window.addEventListener('pointerdown', (e) => {
+            downPos = { x: e.clientX, y: e.clientY };
+        });
+
+        window.addEventListener('pointerup', (e) => {
+            if (isAnyOverlayOpen()) return;
+            if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 8) return;
+
+            pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+            pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(pointer, camera);
+            const hits = raycaster.intersectObjects(interactiveMeshes, true);
+            if (hits.length > 0) {
+                let obj = hits[0].object;
+                while (obj && !obj.userData.itemKey) obj = obj.parent;
+                if (obj && obj.userData.itemKey) {
+                    openEvidenceModal(obj.userData.itemKey);
+                }
+            }
+        });
+
+        const evidenceModal = document.getElementById('evidence-modal');
+        const modalBadge = document.getElementById('modal-badge');
+        const modalTitle = document.getElementById('modal-title');
+        const modalBody = document.getElementById('modal-body');
+        const modalLinks = document.getElementById('modal-links');
+
+        const ITEM_LABELS = {
+            laptop: 'Laptop',
+            revista: 'Revista',
+            foto1: 'Foto Viviendas',
+            foto2: 'Foto Gobernación',
+            expediente: 'Expediente',
+            reel: 'Video Denuncia',
+            ticket: 'Ticket'
+        };
+
+        function updateParatextGuide() {
+            const guideEl = document.getElementById('ux-guide-text');
+            if (!guideEl) return;
+
+            const remainingKeys = Object.keys(ITEM_LABELS).filter(k => !state.discovered.has(k));
+            if (remainingKeys.length === 0) {
+                guideEl.innerHTML = `¡Auditoría completa (<strong>7/7</strong>)! Pulsa <strong class="text-[#b81d13]">VER REPORTE FINAL</strong> arriba para leer las conclusiones y participar en el foro.`;
+            } else if (remainingKeys.length === 7) {
+                guideEl.innerHTML = `Explora la mesa y toca cada uno de los <strong>7 elementos</strong> (<strong class="text-[#0d3b66]">Laptop, Revista, Foto Viviendas, Foto Gobernación, Expediente, Video Denuncia y Ticket</strong>) para auditar la verdad.`;
+            } else {
+                const pendingNames = remainingKeys.map(k => ITEM_LABELS[k]).join(', ');
+                guideEl.innerHTML = `Sigue explorando la mesa (<strong>${state.discovered.size}/7</strong>). Aún te falta revisar: <strong class="text-[#0d3b66]">${pendingNames}</strong>.`;
+            }
+        }
+
+        function openEvidenceModal(key) {
+            const item = NARRATIVE_ITEMS[key];
+            if (!item) return;
+
+            state.activeItemKey = key;
+            tooltip.classList.add('opacity-0');
+
+            state.discovered.add(key);
+            const countEl = document.getElementById('discovered-count');
+            if (countEl) countEl.textContent = state.discovered.size;
+            updateParatextGuide();
+
+            modalBadge.className = `mono text-[11px] font-bold uppercase px-2 py-0.5 border border-[#141414] ${item.badgeColor}`;
+            modalBadge.textContent = item.badge;
+            modalTitle.textContent = item.title;
+
+            let bodyHtml = item.getHtmlContent ? item.getHtmlContent() : item.htmlContent;
+            if (key === 'foto1' || key === 'foto2') {
+                bodyHtml = `${EDITORIAL_ILLUSTRATIONS.audio_archivo}<div class="mt-3">${bodyHtml}</div>`;
+            }
+            modalBody.innerHTML = bodyHtml;
+
+            if (key === 'foto1') {
+                const img1 = document.getElementById('modal-img-foto1');
+                if (img1 && foto1Tex && foto1Tex.image) img1.src = foto1Tex.image.toDataURL();
+            } else if (key === 'foto2') {
+                const img2 = document.getElementById('modal-img-foto2');
+                if (img2 && foto2Tex && foto2Tex.image) img2.src = foto2Tex.image.toDataURL();
+            }
+
+            modalLinks.innerHTML = '';
+            item.links.forEach(link => {
+                const a = document.createElement('a');
+                a.href = link.url;
+                a.target = '_blank';
+                a.rel = 'noopener noreferrer';
+                a.className = 'print-btn bg-[#0d3b66] hover:bg-[#164e87] text-[#f4efe6] font-bold px-3.5 py-1.5 text-xs mono flex items-center gap-1.5';
+                a.innerHTML = `<span>${link.label}</span><span>↗</span>`;
+                modalLinks.appendChild(a);
+            });
+
+            evidenceModal.classList.remove('hidden');
+            evidenceModal.classList.add('flex');
+
+            const replayBtn = document.getElementById('btn-replay-voice');
+            if (item.silentVoice) {
+                stopVoiceAudio();
+                if (replayBtn) replayBtn.classList.add('hidden');
+            } else {
+                if (replayBtn) replayBtn.classList.remove('hidden');
+                playItemAudioOnce(item);
+            }
+        }
+
+        document.getElementById('btn-replay-voice').addEventListener('click', () => {
+            if (state.activeItemKey) playItemAudioOnce(NARRATIVE_ITEMS[state.activeItemKey]);
+        });
+
+        document.getElementById('btn-close-modal').addEventListener('click', () => {
+            stopVoiceAudio();
+            // Detener y desmontar cualquier video/iframe activo (como el Reel de Facebook)
+            const fbIframe = document.getElementById('fb-reel-iframe');
+            if (fbIframe) fbIframe.src = 'about:blank';
+            modalBody.innerHTML = '';
+
+            evidenceModal.classList.add('hidden');
+            evidenceModal.classList.remove('flex');
+            updateParatextGuide();
+
+            // Si ya se revisaron los 7 elementos, mostrar la pantalla final de reporte
+            if (state.discovered.size >= 7) {
+                document.getElementById('btn-open-final-manual').classList.remove('hidden');
+                showFinalReportScreen();
+            }
+        });
+
+        function showFinalReportScreen() {
+            stopVoiceAudio();
+            const catedralImg = document.getElementById('final-img-catedral');
+            if (catedralImg && CONFIG_ASSETS.foto3_catedral) {
+                catedralImg.src = CONFIG_ASSETS.foto3_catedral;
+            }
+            const finalScreen = document.getElementById('final-screen');
+            finalScreen.classList.remove('hidden');
+            finalScreen.classList.add('flex');
+        }
+
+        document.getElementById('btn-open-final-manual').addEventListener('click', showFinalReportScreen);
+
+        document.getElementById('btn-reset-view').addEventListener('click', () => {
+            camera.position.set(0, 4.3, 5.7);
+            controls.target.set(0, 0.25, 0.35);
+            controls.update();
+        });
+
+        // Reiniciar experiencia completa
+        document.getElementById('btn-restart-exp').addEventListener('click', () => {
+            stopVoiceAudio();
+            state.discovered.clear();
+            document.getElementById('discovered-count').textContent = '0';
+            document.getElementById('btn-open-final-manual').classList.add('hidden');
+            document.getElementById('final-screen').classList.add('hidden');
+            document.getElementById('final-screen').classList.remove('flex');
+            updateParatextGuide();
+            camera.position.set(0, 4.3, 5.7);
+            controls.target.set(0, 0.25, 0.35);
+            controls.update();
+        });
+
+        // Foro Ciudadano Embebido (Padlet)
+        const forumModal = document.getElementById('forum-modal');
+        const padletIframe = document.getElementById('padlet-iframe');
+        const btnForumExternal = document.getElementById('btn-forum-external');
+        if (btnForumExternal) btnForumExternal.href = CONFIG_ASSETS.padlet_public_url;
+
+        document.getElementById('btn-open-forum').addEventListener('click', () => {
+            if (!padletIframe.src || padletIframe.src === 'about:blank' || padletIframe.src === window.location.href) {
+                padletIframe.src = CONFIG_ASSETS.padlet_embed_url;
+            }
+            forumModal.classList.remove('hidden');
+            forumModal.classList.add('flex');
+        });
+
+        document.getElementById('btn-close-forum').addEventListener('click', () => {
+            forumModal.classList.add('hidden');
+            forumModal.classList.remove('flex');
+        });
+
+        // ============================================================================
+        // 8. BUCLE DE RENDERIZADO Y ACTUALIZACIÓN EN TIEMPO REAL
+        // ============================================================================
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        function animate() {
+            requestAnimationFrame(animate);
+            updateLaptopLiveClockTexture();
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.onload = () => {
+            animate();
+        };
+    </script>
+</body>
+</html>
