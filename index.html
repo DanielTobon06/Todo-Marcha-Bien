@@ -28,6 +28,7 @@
             padding: 0;
             width: 100%;
             height: 100%;
+            height: 100dvh;
             overflow: hidden;
             background-color: #141414;
             font-family: 'Inter', sans-serif;
@@ -54,58 +55,45 @@
             width: 100%;
             height: 100%;
             z-index: 2;
+            touch-action: none;
         }
 
-        /* Estilo editorial impreso con sombra dura */
+        /* Estética de imprenta oficial y papel periódico */
         .print-card {
             background-color: var(--paper-bg);
-            border: 2px solid var(--ink-black);
+            border: 3px solid var(--ink-black);
             box-shadow: 6px 6px 0px var(--ink-black);
+        }
+        .paper-grain {
+            background-image: radial-gradient(rgba(20, 20, 20, 0.06) 1px, transparent 0);
+            background-size: 12px 12px;
         }
         .print-btn {
             border: 2px solid var(--ink-black);
-            box-shadow: 4px 4px 0px var(--ink-black);
+            box-shadow: 3px 3px 0px var(--ink-black);
             transition: transform 0.1s ease, box-shadow 0.1s ease;
         }
         .print-btn:active {
-            transform: translate(3px, 3px);
+            transform: translate(2px, 2px);
             box-shadow: 1px 1px 0px var(--ink-black);
         }
-
-        /* Textura de papel impreso sutil */
-        .paper-grain {
-            background-image: radial-gradient(rgba(20, 20, 20, 0.06) 1px, transparent 0);
-            background-size: 16px 16px;
-        }
-
-        /* Sello burocrático inclinado */
         .rubber-stamp {
             border: 3px solid var(--urgent-red);
             color: var(--urgent-red);
-            transform: rotate(-6deg);
+            transform: rotate(-4deg);
             box-shadow: inset 0 0 0 1px var(--urgent-red);
         }
-
-        /* Líneas de escaneo TV 90s/2000s */
         .tv-scanlines {
-            background: linear-gradient(
+            background: repeating-linear-gradient(
                 to bottom,
-                rgba(255, 255, 255, 0),
-                rgba(255, 255, 255, 0) 50%,
-                rgba(0, 0, 0, 0.18) 50%,
-                rgba(0, 0, 0, 0.18)
+                rgba(255, 255, 255, 0.04),
+                rgba(255, 255, 255, 0.04) 2px,
+                transparent 2px,
+                transparent 4px
             );
-            background-size: 100% 4px;
         }
 
-        /* Generador de caracteres (Chyron) */
-        .tv-chyron {
-            background-color: var(--paper-bg);
-            border: 2px solid var(--ink-black);
-            box-shadow: 4px 4px 0px var(--ink-black);
-        }
-
-        /* Tooltip 3D */
+        /* Tooltip flotante */
         #hover-tooltip {
             position: fixed;
             pointer-events: none;
@@ -115,29 +103,29 @@
         }
 
         /* Scrollbar editorial */
-        ::-webkit-scrollbar { width: 8px; }
-        ::-webkit-scrollbar-track { background: var(--paper-dark); border-left: 1px solid var(--ink-black); }
-        ::-webkit-scrollbar-thumb { background: var(--ink-black); }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #e6dec8; }
+        ::-webkit-scrollbar-thumb { background: #141414; }
     </style>
 </head>
-<body class="select-none">
+<body class="antialiased">
 
-    <!-- Video de Cámara Trasera WebAR -->
+    <!-- Feed de Cámara Trasera WebAR -->
     <video id="ar-camera-feed" autoplay playsinline muted></video>
 
-    <!-- Lienzo 3D Three.js -->
+    <!-- Lienzo 3D Interactivo -->
     <div id="canvas-container"></div>
 
-    <!-- Tooltip Dinámico al apuntar a objetos 3D -->
-    <div id="hover-tooltip" class="opacity-0 px-3 py-1.5 bg-[#f4efe6] border-2 border-[#141414] shadow-[3px_3px_0px_#141414] text-xs mono font-bold text-[#141414] flex items-center gap-2">
-        <span class="w-2 h-2 bg-[#b81d13] inline-block animate-ping"></span>
+    <!-- Tooltip sobre objetos 3D -->
+    <div id="hover-tooltip" class="opacity-0 px-3 py-1.5 bg-[#f4efe6] border-2 border-[#141414] shadow-[3px_3px_0px_#141414] mono text-xs font-bold text-[#141414] flex items-center gap-2">
+        <span class="w-2 h-2 bg-[#b81d13] inline-block"></span>
         <span id="tooltip-text">Inspeccionar expediente</span>
     </div>
 
     <!-- ========================================================================
          1. PANTALLA INICIAL (#splash-screen): FORMULARIO DE ADMISIÓN COMITÉ MILAGRO
          ======================================================================== -->
-    <div id="splash-screen" class="fixed inset-0 z-40 bg-[#141414]/95 overflow-y-auto p-3 sm:p-6 flex items-center justify-center">
+    <div id="splash-screen" style="z-index: 9999; display: flex;" class="fixed inset-0 bg-[#141414]/95 overflow-y-auto p-3 sm:p-6 items-start sm:items-center justify-center">
         <div class="print-card paper-grain w-full max-w-2xl overflow-hidden my-auto">
             <!-- Cabecera Televisiva Pública 90s/2000s -->
             <div class="bg-[#0d3b66] text-[#f4efe6] px-4 py-2 flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#141414] tv-scanlines">
@@ -208,23 +196,25 @@
 
                 <!-- Botones de Activación (WebAR Cámara vs Modo Escritorio) -->
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                    <button id="btn-start-ar" class="print-btn bg-[#b81d13] hover:bg-[#991b1b] text-[#f4efe6] py-3.5 px-4 mono text-xs sm:text-sm font-bold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer">
+                    <button type="button" id="btn-start-ar" class="print-btn bg-[#b81d13] hover:bg-[#991b1b] text-[#f4efe6] py-3.5 px-4 mono text-xs sm:text-sm font-bold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer">
                         <span>📷 ACTIVAR CÁMARA WEBAR (MÓVIL)</span>
                     </button>
-                    <button id="btn-start-desktop" class="print-btn bg-[#0d3b66] hover:bg-[#092a4a] text-[#f4efe6] py-3.5 px-4 mono text-xs sm:text-sm font-bold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer">
+                    <button type="button" id="btn-start-desktop" class="print-btn bg-[#0d3b66] hover:bg-[#092a4a] text-[#f4efe6] py-3.5 px-4 mono text-xs sm:text-sm font-bold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer">
                         <span>🖥️ MODO ESCRITORIO / SIN CÁMARA</span>
                     </button>
                 </div>
+                <p id="ar-error-banner" class="hidden bg-[#fef2f2] border-2 border-[#b81d13] text-[#b81d13] p-2.5 mono text-[11px] font-bold">
+                </p>
             </div>
 
-            <!-- Footer Académico de 3 Líneas + Botón Instagram Exclusivo del Autor -->
+            <!-- Footer Académico de 3 Líneas + Instagram del Autor -->
             <footer class="bg-[#e6dec8] border-t-2 border-[#141414] px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div class="text-[11px] sm:text-xs text-[#141414] leading-snug">
                     <div class="font-bold">Daniel Tobón - Melanie Torres</div>
                     <div>Laboratorio de Convergencia Creativa IV - Simplicidad, Complejidad y Racionalidad</div>
                     <div>Pregado en Creación Digital - Universidad de Antioquia</div>
                 </div>
-                <a id="footer-ig-splash" href="#" target="_blank" rel="noopener noreferrer" class="print-btn bg-[#f4efe6] hover:bg-white text-[#141414] px-3.5 py-2 mono text-xs font-bold flex items-center justify-center gap-2 shrink-0">
+                <a id="footer-ig-splash" href="https://www.instagram.com/distorsion_digital/" target="_blank" rel="noopener noreferrer" class="print-btn bg-[#f4efe6] hover:bg-white text-[#141414] px-3.5 py-2 mono text-xs font-bold flex items-center justify-center gap-2 shrink-0">
                     <svg class="w-4 h-4 text-[#b81d13]" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/></svg>
                     <span>Instagram del Autor</span>
                 </a>
@@ -233,55 +223,58 @@
     </div>
 
     <!-- ========================================================================
-         2. HUD EDITORIAL EN VIVO (MOSCA DE CANAL + CONTADOR + BOTONERA AUDIO)
+         2. HUD SUPERIOR EN VIVO (CONTADOR 0/7, AUDIO CENTRALIZADO Y CONTROLES)
          ======================================================================== -->
-    <header id="live-hud-top" class="fixed top-3 left-3 right-3 z-10 hidden flex-wrap items-start justify-between gap-2 pointer-events-none">
-        <!-- Mosca de Canal Editorial -->
-        <div class="tv-chyron pointer-events-auto flex items-stretch overflow-hidden">
-            <div class="bg-[#0d3b66] text-[#f4efe6] px-3 py-2 flex flex-col justify-center border-r-2 border-[#141414]">
-                <span class="mono text-[10px] font-bold tracking-widest uppercase">COMITÉ MILAGRO</span>
-                <span class="font-editorial font-black text-sm leading-tight">TODO MARCHA BIEN</span>
-            </div>
-            <div class="px-3 py-2 bg-[#f4efe6] flex flex-col justify-center">
-                <div class="mono text-[10px] text-stone-600 uppercase font-bold">EXPEDIENTES AUDITADOS</div>
-                <div class="mono text-sm font-bold text-[#b81d13]"><span id="discovered-count">0</span> / 7 DESCLASIFICADOS</div>
+    <header id="live-hud-top" class="fixed top-0 left-0 right-0 z-10 p-2.5 sm:p-4 hidden flex-wrap items-start justify-between gap-2 pointer-events-none">
+        <!-- Marca del Programa -->
+        <div class="print-card px-3 py-2 pointer-events-auto flex items-center gap-2.5">
+            <div class="w-3 h-8 bg-[#b81d13] border border-[#141414]"></div>
+            <div>
+                <div class="mono text-[10px] font-bold uppercase tracking-wider text-[#0d3b66]">COMITÉ MILAGRO • EN VIVO</div>
+                <div class="font-editorial text-sm sm:text-base font-black leading-none">TODO MARCHA BIEN</div>
             </div>
         </div>
 
-        <!-- Controles de Vista -->
-        <div class="flex items-center gap-2 pointer-events-auto">
-            <button id="btn-reset-view" class="print-btn bg-[#f4efe6] hover:bg-[#e6dec8] text-[#141414] px-3 py-2 mono text-xs font-bold cursor-pointer">
-                ↺ CENTRAR MESA
+        <!-- Botonera Centralizada de Audio + Progreso -->
+        <div class="flex flex-wrap items-center gap-2 pointer-events-auto">
+            <!-- Contador de Expedientes -->
+            <div class="print-card px-3 py-1.5 mono text-xs font-bold flex items-center gap-2">
+                <span class="text-[#0d3b66]">AUDITADOS:</span>
+                <span class="bg-[#141414] text-[#f4efe6] px-2 py-0.5"><span id="discovered-count">0</span> / 7</span>
+            </div>
+
+            <!-- Botón Maestro Silenciar Todo -->
+            <button id="btn-toggle-master-audio" class="print-btn bg-[#f4efe6] hover:bg-white text-[#141414] px-3 py-1.5 mono text-xs font-bold flex items-center gap-1.5 cursor-pointer" title="Silenciar o activar toda la experiencia sonora">
+                <span id="master-audio-dot" class="w-2.5 h-2.5 bg-[#15803d] border border-[#141414]"></span>
+                <span id="master-audio-label">🔊 AUDIO ACTIVO (SILENCIAR TODO)</span>
             </button>
-            <button id="btn-open-final-manual" class="hidden print-btn bg-[#b81d13] text-[#f4efe6] px-3 py-2 mono text-xs font-bold cursor-pointer">
-                📋 VER REPORTE FINAL
+
+            <!-- Botón Música Ambiente Oficina -->
+            <button id="btn-toggle-bg-music" class="print-btn bg-[#e6dec8] hover:bg-white text-[#141414] px-3 py-1.5 mono text-xs font-bold flex items-center gap-1.5 cursor-pointer" title="Encender o apagar música ambiental de sala de espera">
+                <span id="bg-music-label">🎵 MÚSICA OFICINA: ON</span>
+            </button>
+
+            <!-- Botón Centrar Mesa -->
+            <button id="btn-reset-view" class="print-btn bg-[#0d3b66] text-[#f4efe6] px-3 py-1.5 mono text-xs font-bold cursor-pointer">
+                ⌖ CENTRAR
+            </button>
+
+            <!-- Acceso directo al reporte final si ya completó los 7 -->
+            <button id="btn-open-final-manual" class="hidden print-btn bg-[#b81d13] text-[#f4efe6] px-3 py-1.5 mono text-xs font-bold cursor-pointer animate-pulse">
+                ★ VER REPORTE FINAL
             </button>
         </div>
     </header>
 
-    <!-- Barra Inferior: Botonera Centralizada de Audio + Cintillo de Noticias -->
-    <div id="live-hud-bottom" class="fixed bottom-3 left-1/2 -translate-x-1/2 z-10 w-[95%] max-w-2xl hidden pointer-events-none space-y-2">
-        <!-- Botonera Centralizada para Silenciar Audio -->
-        <div class="flex flex-wrap items-center justify-center gap-2 pointer-events-auto">
-            <button id="btn-toggle-master-audio" class="print-btn bg-[#f4efe6] hover:bg-[#e6dec8] px-3.5 py-2 text-xs mono font-bold flex items-center gap-2 cursor-pointer">
-                <span id="master-audio-dot" class="w-2.5 h-2.5 bg-[#15803d] border border-[#141414]"></span>
-                <span id="master-audio-label">🔊 AUDIO ACTIVO (SILENCIAR TODO)</span>
-            </button>
-            <button id="btn-toggle-bg-music" class="print-btn bg-[#f4efe6] hover:bg-[#e6dec8] px-3.5 py-2 text-xs mono font-bold flex items-center gap-2 cursor-pointer">
-                <span id="bg-music-label">🎵 MÚSICA OFICINA: ON</span>
-            </button>
-        </div>
-
-        <!-- Generador de Caracteres (Chyron) -->
-        <div class="tv-chyron overflow-hidden pointer-events-auto">
-            <div class="bg-[#b81d13] text-[#f4efe6] px-3 py-1 mono text-[11px] font-bold tracking-wider uppercase flex justify-between items-center border-b-2 border-[#141414]">
+    <!-- Cintillo Inferior de Guía -->
+    <div id="live-hud-bottom" class="fixed bottom-3 left-1/2 -translate-x-1/2 z-10 w-[94%] max-w-2xl hidden pointer-events-none">
+        <div class="print-card overflow-hidden pointer-events-auto">
+            <div class="bg-[#b81d13] text-[#f4efe6] px-3 py-1 mono text-[10px] font-bold tracking-widest uppercase flex justify-between">
                 <span>BOLETÍN DE AUDITORÍA CIUDADANA</span>
-                <span id="cam-status-badge">SEÑAL ACTIVA</span>
+                <span id="cam-status-badge">MODO ACTIVO</span>
             </div>
-            <div class="px-3.5 py-2.5 bg-[#f4efe6]">
-                <p id="ux-guide-text" class="text-xs text-[#141414] font-medium leading-snug">
-                    Explora la mesa y toca cada uno de los <strong>7 elementos</strong> (<strong class="text-[#0d3b66]">Laptop, Revista, Foto Viviendas, Foto Gobernación, Expediente, Video Denuncia y Ticket</strong>) para auditar la verdad.
-                </p>
+            <div id="ux-guide-text" class="px-3.5 py-2 text-xs sm:text-sm font-medium text-[#141414]">
+                Explora la mesa y toca cada uno de los <strong>7 elementos</strong> (<strong class="text-[#0d3b66]">Laptop, Revista, Foto Viviendas, Foto Gobernación, Expediente, Video Denuncia y Ticket</strong>) para auditar la verdad.
             </div>
         </div>
     </div>
@@ -372,7 +365,7 @@
                     </div>
                 </div>
 
-                <!-- Ilustración Catedral de Manizales (Torre del Reloj Caída) + Reflexión Nacional -->
+                <!-- Fotografía Catedral de Manizales + Reflexión Nacional -->
                 <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
                     <!-- Columna Izquierda: Fotografía Real Catedral de Manizales -->
                     <div class="md:col-span-5 flex flex-col justify-between bg-[#ebe4d3] border-2 border-[#141414] p-2.5">
@@ -422,7 +415,7 @@
                     <div>Laboratorio de Convergencia Creativa IV - Simplicidad, Complejidad y Racionalidad</div>
                     <div>Pregado en Creación Digital - Universidad de Antioquia</div>
                 </div>
-                <a id="footer-ig-final" href="#" target="_blank" rel="noopener noreferrer" class="print-btn bg-[#f4efe6] hover:bg-white text-[#141414] px-3.5 py-2 mono text-xs font-bold flex items-center justify-center gap-2 shrink-0">
+                <a id="footer-ig-final" href="https://www.instagram.com/distorsion_digital/" target="_blank" rel="noopener noreferrer" class="print-btn bg-[#f4efe6] hover:bg-white text-[#141414] px-3.5 py-2 mono text-xs font-bold flex items-center justify-center gap-2 shrink-0">
                     <svg class="w-4 h-4 text-[#b81d13]" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/></svg>
                     <span>Instagram del Autor</span>
                 </a>
@@ -441,7 +434,7 @@
                     <h3 class="font-editorial text-lg font-black">Foro Abierto: Voces sobre la Reconstrucción</h3>
                 </div>
                 <div class="flex items-center gap-2">
-                    <a id="btn-forum-external" href="#" target="_blank" rel="noopener noreferrer" class="bg-[#e6dec8] text-[#141414] border-2 border-[#141414] px-2.5 py-1 mono text-xs font-bold">
+                    <a id="btn-forum-external" href="https://padlet.com/s025zyzl87xudnmjchdr" target="_blank" rel="noopener noreferrer" class="bg-[#e6dec8] text-[#141414] border-2 border-[#141414] px-2.5 py-1 mono text-xs font-bold">
                         ↗ PANTALLA COMPLETA
                     </a>
                     <button id="btn-close-forum" class="bg-[#b81d13] text-[#f4efe6] border-2 border-[#141414] px-3 py-1 mono text-xs font-bold cursor-pointer">
@@ -469,7 +462,7 @@
     <script>
         /**
          * ============================================================================
-         * 1. CONFIGURACIÓN CENTRALIZADA DE ARCHIVOS Y ENLACES (REEMPLAZA AQUÍ EN TU PC)
+         * 1. CONFIGURACIÓN CENTRALIZADA DE ARCHIVOS Y ENLACES
          * ============================================================================
          */
         const CONFIG_ASSETS = {
@@ -490,15 +483,19 @@
             // --- VIDEO DE DENUNCIA EN FACEBOOK (IFRAME OFICIAL + RESPALDO MP4 LOCAL) ---
             facebook_reel_embed_src: "https://www.facebook.com/plugins/video.php?height=476&href=https%3A%2F%2Fwww.facebook.com%2Freel%2F1830026714982856%2F&show_text=false&width=267&t=0",
             facebook_reel_url: "https://www.facebook.com/reel/1830026714982856/",
-            video_denuncia_local: "assets/denuncia_senador.mp4", // Opcional: MP4 descargado en tu carpeta assets/
+            video_denuncia_local: "assets/denuncia_senador.mp4",
 
             // --- ENLACE PERSONAL DEL AUTOR (EXCLUSIVO EN FOOTER) ---
-            instagram_autor_url: "https://www.instagram.com/danieltobon_art/",
+            instagram_autor_url: "https://www.instagram.com/distorsion_digital/",
 
             // --- FORO CIUDADANO EMBEBIDO (PADLET) ---
             padlet_embed_url: "https://padlet.com/embed/s025zyzl87xudnmjchdr",
             padlet_public_url: "https://padlet.com/s025zyzl87xudnmjchdr"
         };
+
+        // Aplicar URL de Instagram del autor en ambos footers
+        document.getElementById('footer-ig-splash').href = CONFIG_ASSETS.instagram_autor_url;
+        document.getElementById('footer-ig-final').href = CONFIG_ASSETS.instagram_autor_url;
 
         /**
          * ============================================================================
@@ -518,10 +515,8 @@
                     </defs>
                     <rect width="640" height="230" fill="url(#grid-audit)"/>
                     <rect x="14" y="14" width="612" height="202" fill="none" stroke="#141414" stroke-width="2"/>
-                    <!-- Encabezado técnico -->
                     <rect x="14" y="14" width="612" height="26" fill="#0d3b66"/>
                     <text x="26" y="31" fill="#f4efe6" font-family="Courier Prime, monospace" font-size="12" font-weight="bold">FIG. 01 — RASTREO DE DONACIONES POST-TERREMOTO // BALANCE CERO</text>
-                    <!-- Billetes punteados desapareciendo -->
                     <g transform="translate(46, 62)">
                         <rect x="0" y="18" width="150" height="76" fill="#ebe4d3" stroke="#141414" stroke-width="2"/>
                         <circle cx="75" cy="56" r="22" fill="url(#halftone-red)" stroke="#141414" stroke-width="1.5"/>
@@ -529,7 +524,6 @@
                         <rect x="26" y="4" width="150" height="76" fill="#f4efe6" stroke="#141414" stroke-width="2" stroke-dasharray="6 4"/>
                         <text x="101" y="46" text-anchor="middle" font-family="Courier Prime, monospace" font-size="11" fill="#57534e">[ ARCHIVO VACÍO ]</text>
                     </g>
-                    <!-- Lupa de auditoría -->
                     <g transform="translate(275, 112)">
                         <circle cx="0" cy="0" r="46" fill="url(#halftone-red)" stroke="#141414" stroke-width="4"/>
                         <circle cx="0" cy="0" r="36" fill="none" stroke="#b81d13" stroke-width="1.5" stroke-dasharray="4 3"/>
@@ -537,7 +531,6 @@
                         <text x="0" y="12" text-anchor="middle" font-family="Courier Prime, monospace" font-size="10" font-weight="bold" fill="#141414">SIN RASTRO</text>
                         <line x1="33" y1="33" x2="72" y2="72" stroke="#141414" stroke-width="9" stroke-linecap="square"/>
                     </g>
-                    <!-- Sello de tinta roja -->
                     <g transform="translate(485, 122) rotate(-8)">
                         <rect x="-112" y="-34" width="224" height="68" fill="#f4efe6" fill-opacity="0.9" stroke="#b81d13" stroke-width="3.5"/>
                         <text x="0" y="-6" text-anchor="middle" font-family="Courier Prime, monospace" font-size="16" font-weight="bold" fill="#b81d13">$54.000 MILLONES</text>
@@ -556,7 +549,6 @@
                     <rect x="14" y="14" width="612" height="207" fill="none" stroke="#141414" stroke-width="2"/>
                     <rect x="14" y="14" width="612" height="26" fill="#141414"/>
                     <text x="26" y="31" fill="#f4efe6" font-family="Courier Prime, monospace" font-size="12" font-weight="bold">RADIOGRAFÍA FINANCIERA LOCAL — MANIZALES SIN RESPALDO NACIONAL</text>
-                    <!-- Obras locales inconclusas (Origen $16.031M) -->
                     <g transform="translate(32, 56)">
                         <rect x="0" y="0" width="165" height="145" fill="#ebe4d3" stroke="#141414" stroke-width="1.5"/>
                         <text x="82" y="20" text-anchor="middle" font-family="Courier Prime, monospace" font-size="10" font-weight="bold" fill="#141414">OBRAS LOCALES</text>
@@ -565,7 +557,6 @@
                         <rect x="54" y="74" width="56" height="40" fill="none" stroke="#0d3b66" stroke-width="2" stroke-dasharray="4 3"/>
                         <text x="82" y="132" text-anchor="middle" font-family="Courier Prime, monospace" font-size="10" font-weight="bold" fill="#b81d13">INCONCLUSAS</text>
                     </g>
-                    <!-- Flecha hacia Fondo de Gestión del Riesgo -->
                     <g transform="translate(204, 86)">
                         <path d="M 0,42 L 138,42" fill="none" stroke="#b81d13" stroke-width="4"/>
                         <polygon points="148,42 132,33 132,51" fill="#b81d13"/>
@@ -573,7 +564,6 @@
                         <text x="69" y="27" text-anchor="middle" font-family="Courier Prime, monospace" font-size="11" font-weight="bold" fill="#b81d13">$16.031M TRASLADO</text>
                         <text x="69" y="60" text-anchor="middle" font-family="Courier Prime, monospace" font-size="9" font-weight="bold" fill="#141414">MISMO DÍA DEL TERREMOTO</text>
                     </g>
-                    <!-- Tres pilares municipales + Sello REORIENTADO -->
                     <g transform="translate(362, 50)">
                         <rect x="0" y="0" width="248" height="44" fill="#ebe4d3" stroke="#141414" stroke-width="1.5"/>
                         <text x="124" y="18" text-anchor="middle" font-family="Courier Prime, monospace" font-size="10" font-weight="bold" fill="#0d3b66">1. FONDO GESTIÓN DEL RIESGO</text>
@@ -596,23 +586,18 @@
             `,
             ticket: `
                 <svg viewBox="0 0 640 220" class="w-full h-auto border-2 border-[#141414] bg-[#ebe4d3]" xmlns="http://www.w3.org/2000/svg">
-                    <!-- Tirilla de papel térmico perforado -->
                     <rect x="44" y="16" width="552" height="188" fill="#f4efe6" stroke="#141414" stroke-width="2.5"/>
                     <line x1="44" y1="54" x2="596" y2="54" stroke="#141414" stroke-width="1.5" stroke-dasharray="6 4"/>
                     <line x1="44" y1="164" x2="596" y2="164" stroke="#141414" stroke-width="1.5" stroke-dasharray="6 4"/>
-                    <!-- Cabecera ticket -->
                     <text x="64" y="40" font-family="Courier Prime, monospace" font-size="14" font-weight="bold" fill="#0d3b66">COMITÉ MILAGRO — VENTANILLA ÚNICA DE ESPERA</text>
                     <text x="576" y="40" text-anchor="end" font-family="Courier Prime, monospace" font-size="12" fill="#141414">SERIE: TERREMOTO-99</text>
-                    <!-- Número gigante -->
                     <text x="64" y="92" font-family="Courier Prime, monospace" font-size="12" font-weight="bold" fill="#57534e">TURNO ASIGNADO AL CIUDADANO:</text>
                     <text x="64" y="142" font-family="Courier Prime, monospace" font-size="52" font-weight="bold" fill="#141414">#84.920</text>
-                    <!-- Sello rojo de tiempo estimado -->
                     <g transform="translate(445, 110) rotate(-5)">
                         <rect x="-126" y="-32" width="252" height="64" fill="#f4efe6" stroke="#b81d13" stroke-width="3"/>
                         <text x="0" y="-6" text-anchor="middle" font-family="Courier Prime, monospace" font-size="11" font-weight="bold" fill="#141414">TIEMPO ESTIMADO DE ATENCIÓN:</text>
                         <text x="0" y="16" text-anchor="middle" font-family="Courier Prime, monospace" font-size="17" font-weight="bold" fill="#b81d13">NO EN ESTA VIDA</text>
                     </g>
-                    <!-- Código de barras inferior -->
                     <g transform="translate(64, 173)">
                         <rect x="0" y="0" width="4" height="20" fill="#141414"/><rect x="8" y="0" width="2" height="20" fill="#141414"/>
                         <rect x="14" y="0" width="6" height="20" fill="#141414"/><rect x="24" y="0" width="2" height="20" fill="#141414"/>
@@ -628,7 +613,6 @@
                     <rect x="14" y="14" width="612" height="192" fill="none" stroke="#141414" stroke-width="2"/>
                     <rect x="14" y="14" width="612" height="26" fill="#b81d13"/>
                     <text x="26" y="31" fill="#f4efe6" font-family="Courier Prime, monospace" font-size="12" font-weight="bold">REGISTRO MAGNETOFÓNICO // CINTA DE ARCHIVO CONFIDENCIAL</text>
-                    <!-- Carretes de cinta periodística -->
                     <g transform="translate(115, 118)">
                         <circle cx="-42" cy="0" r="34" fill="#ebe4d3" stroke="#141414" stroke-width="3"/>
                         <circle cx="-42" cy="0" r="12" fill="#141414"/>
@@ -638,13 +622,11 @@
                         <line x1="-42" y1="34" x2="42" y2="34" stroke="#141414" stroke-width="2.5"/>
                         <text x="0" y="54" text-anchor="middle" font-family="Courier Prime, monospace" font-size="11" font-weight="bold" fill="#141414">LADO A: VOZ CIUDADANA</text>
                     </g>
-                    <!-- Medidor VU + Barras de onda sonora -->
                     <g transform="translate(235, 62)">
                         <rect x="0" y="0" width="365" height="58" fill="#ebe4d3" stroke="#141414" stroke-width="2"/>
                         <text x="14" y="20" font-family="Courier Prime, monospace" font-size="11" font-weight="bold" fill="#0d3b66">NIVEL DE INDIGNACIÓN (dB):</text>
                         <rect x="14" y="28" width="230" height="16" fill="#0d3b66"/>
                         <rect x="244" y="28" width="105" height="16" fill="#b81d13"/>
-                        <!-- Onda de audio -->
                         <g transform="translate(0, 74)" fill="#141414">
                             <rect x="10" y="18" width="6" height="16"/><rect x="24" y="8" width="6" height="36"/>
                             <rect x="38" y="14" width="6" height="24"/><rect x="52" y="2" width="6" height="48" fill="#b81d13"/>
@@ -667,7 +649,6 @@
                     <rect x="14" y="14" width="612" height="192" fill="none" stroke="#34d399" stroke-width="2"/>
                     <rect x="14" y="14" width="612" height="26" fill="#0d3b66"/>
                     <text x="26" y="31" fill="#f4efe6" font-family="Courier Prime, monospace" font-size="12" font-weight="bold">SIMULADOR HABITACIONAL 3D // RENDER VS. LADRILLO REAL</text>
-                    <!-- Casa Render Wireframe Isométrica -->
                     <g transform="translate(55, 58)">
                         <rect x="0" y="0" width="180" height="130" fill="#031711" stroke="#34d399" stroke-width="1.5"/>
                         <polygon points="90,20 35,55 145,55" fill="none" stroke="#34d399" stroke-width="2" stroke-dasharray="5 3"/>
@@ -675,7 +656,6 @@
                         <line x1="90" y1="20" x2="90" y2="107" stroke="#34d399" stroke-width="1" stroke-opacity="0.5"/>
                         <text x="90" y="122" text-anchor="middle" font-family="Courier Prime, monospace" font-size="10" font-weight="bold" fill="#facc15">MODELO VIRTUAL: 100%</text>
                     </g>
-                    <!-- Comparativa Ladrillo Físico -->
                     <g transform="translate(260, 58)">
                         <rect x="0" y="0" width="340" height="130" fill="#031711" stroke="#facc15" stroke-width="1.5"/>
                         <text x="16" y="24" font-family="Courier Prime, monospace" font-size="11" font-weight="bold" fill="#34d399">ESTADO DE OBRA FÍSICA EN TERRENO:</text>
@@ -711,8 +691,8 @@
                                 <span>PROMESAS_OS v2.6</span>
                                 <span>● ASESORÍA EN LÍNEA</span>
                             </div>
-                            <p class="text-sm font-serif-editorial text-[#141414] leading-relaxed pt-1">
-                                "¡Hola! Bienvenido al <strong>Comité Milagro</strong>, donde será un milagro ver nuevamente tu casa tras el terremoto. ¿Para qué ladrillos reales cuando podemos darte un render en 3D? Gracias a nuestro algoritmo de paciencia ciudadana, te garantizamos soluciones habitacionales... ¡para el próximo siglo!"
+                            <p class="text-sm font-editorial text-[#141414] leading-relaxed pt-1">
+                                "¡Hola! Bienvenido al <strong>Comité Milagro</strong>, donde será un milagro ver nuevamente tu casa tras el terremoto. ¿Para qué ladrillos reales cuando podemos darte un hermoso render en 3D? Gracias a nuestro algoritmo de paciencia ciudadana, te garantizamos soluciones habitacionales... ¡para el próximo siglo!"
                             </p>
                         </div>
                     </div>
@@ -732,7 +712,7 @@
                         ${EDITORIAL_ILLUSTRATIONS.revista}
                         <div class="p-4 bg-[#ebe4d3] border-2 border-[#b81d13] space-y-2">
                             <div class="text-xs font-bold mono text-[#b81d13] uppercase">BOLETÍN URGENTE: DONACIONES SIN RASTRO</div>
-                            <p class="font-serif-editorial text-base font-bold text-[#141414]">
+                            <p class="font-editorial text-base font-bold text-[#141414]">
                                 "Se detectaron más de $54.000 millones de pesos en donaciones, pero el sistema no encuentra la plata."
                             </p>
                         </div>
@@ -765,7 +745,7 @@
                         <img id="modal-img-foto1" src="" alt="Evidencia Viviendas" class="w-full max-h-60 object-cover border border-stone-300">
                         <div class="pt-2 text-[11px] mono text-stone-600">ARCHIVO FOTOGRÁFICO #01 — BARRIOS AFECTADOS EN MANIZALES</div>
                     </div>
-                    <blockquote class="p-3.5 border-l-4 border-[#b81d13] bg-[#ebe4d3] italic font-serif-editorial text-[#141414]">
+                    <blockquote class="p-3.5 border-l-4 border-[#b81d13] bg-[#ebe4d3] italic font-editorial text-[#141414]">
                         "«Nos dijeron que primero iban las sedes administrativas y las universidades. Pero miren la gobernación: sigue agrietada. Si ellos no arreglan lo suyo, ¿cuándo van a mirar la casa de uno?»"
                     </blockquote>
                 `,
@@ -791,7 +771,7 @@
                     </div>
                     <div class="p-4 bg-[#ebe4d3] border-2 border-[#141414]">
                         <div class="text-xs mono uppercase text-[#0d3b66] font-bold mb-1">BOLETÍN OFICIAL DE EQUIDAD</div>
-                        <p class="font-serif-editorial text-[#141414] font-bold">
+                        <p class="font-editorial text-[#141414] font-bold">
                             "Tranquilo, la Gobernación también sigue agrietada. En nuestro gobierno la igualdad prima, inclusive ante la ruina."
                         </p>
                     </div>
@@ -848,7 +828,7 @@
                     <div class="space-y-3">
                         <div class="p-3 bg-[#ebe4d3] border-2 border-[#141414] text-xs space-y-1">
                             <div class="mono font-bold text-[#b81d13] uppercase">CONTROL POLÍTICO // REGISTRO AUDIOVISUAL</div>
-                            <p class="font-serif-editorial text-sm text-[#141414]">
+                            <p class="font-editorial text-sm text-[#141414]">
                                 Intervención pública de <strong>Duvalier Sánchez</strong>, congresista de Colombia, denunciando públicamente las irregularidades en la gestión y ejecución del <strong>Fondo Milagro</strong>.
                             </p>
                         </div>
@@ -894,7 +874,7 @@
                 htmlContent: `
                     <div class="space-y-3">
                         ${EDITORIAL_ILLUSTRATIONS.ticket}
-                        <p class="font-serif-editorial text-[#141414] leading-relaxed">
+                        <p class="font-editorial text-[#141414] leading-relaxed">
                             "El diagnóstico institucional es perfecto: Si las grandes estructuras del Estado —las universidades, las plazas y las sedes de gobierno— no han logrado demoler un solo bloque tras el terremoto, al ciudadano de a pie solo le queda trabajar más para volver a comprar su propia casa, ¡buena suerte! <strong>Todo marcha bien</strong>, en nuestra patria Milagro es la era de la prosperidad."
                         </p>
                     </div>
@@ -912,8 +892,6 @@
             }
         };
 
-        // ============================================================================
-        // 3. MOTOR WEBAR UNIVERSAL (CÁMARA TRASERA + GIROSCOPIO iOS/ANDROID)
         // ============================================================================
         // 3. ESTADO GLOBAL Y ACTIVACIÓN DE CÁMARA WEBAR (iOS / ANDROID / ESCRITORIO)
         // ============================================================================
@@ -936,21 +914,38 @@
         const videoEl = document.getElementById('ar-camera-feed');
         const camStatusBadge = document.getElementById('cam-status-badge');
 
-        async function launchExperience(useCamera) {
-            document.getElementById('splash-screen').classList.add('hidden');
-            document.getElementById('live-hud-top').classList.remove('hidden');
-            document.getElementById('live-hud-top').classList.add('flex');
+        function hideSplashScreen() {
+            const splash = document.getElementById('splash-screen');
+            if (splash) {
+                splash.style.display = 'none';
+                splash.classList.add('hidden');
+            }
+            const hudTop = document.getElementById('live-hud-top');
+            hudTop.classList.remove('hidden');
+            hudTop.classList.add('flex');
             document.getElementById('live-hud-bottom').classList.remove('hidden');
+        }
 
+        async function launchExperience(useCamera) {
             startOfficeBackgroundMusic();
 
-            if (useCamera && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            if (useCamera) {
+                if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+                    hideSplashScreen();
+                    activateDesktopDeskFallback('NAVEGADOR SIN SOPORTE DE CÁMARA • MODO MESA');
+                    return;
+                }
                 try {
                     const stream = await navigator.mediaDevices.getUserMedia({
                         video: { facingMode: { ideal: 'environment' } },
                         audio: false
                     });
                     videoEl.srcObject = stream;
+                    videoEl.setAttribute('playsinline', '');
+                    videoEl.setAttribute('muted', '');
+                    await videoEl.play().catch(() => {});
+
+                    hideSplashScreen();
                     scene.background = null; // Fondo transparente sobre cámara real
                     woodDeskFallback.visible = false;
                     camStatusBadge.textContent = 'CÁMARA WEBAR ACTIVA';
@@ -965,9 +960,11 @@
                         enableGyroscope();
                     }
                 } catch (err) {
-                    activateDesktopDeskFallback('CÁMARA NO DISPONIBLE • MODO MESA');
+                    hideSplashScreen();
+                    activateDesktopDeskFallback('PERMISO DE CÁMARA DENEGADO • MODO MESA');
                 }
             } else {
+                hideSplashScreen();
                 activateDesktopDeskFallback('MODO ESCRITORIO • MESA DE AUDITORÍA');
             }
         }
@@ -1097,17 +1094,14 @@
             state.lastClockString = combinedKey;
 
             const ctx = laptopCtx;
-            // Fondo verde oscuro terminal gubernamental
             ctx.fillStyle = '#05241b';
             ctx.fillRect(0, 0, 1024, 640);
 
-            // Cuadrícula sutil
             ctx.strokeStyle = 'rgba(52, 211, 153, 0.12)';
             ctx.lineWidth = 1;
             for (let x = 0; x < 1024; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 640); ctx.stroke(); }
             for (let y = 0; y < 640; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1024, y); ctx.stroke(); }
 
-            // Barra superior OS
             ctx.fillStyle = '#0d3b66';
             ctx.fillRect(0, 0, 1024, 54);
             ctx.fillStyle = '#f4efe6';
@@ -1115,7 +1109,6 @@
             ctx.textAlign = 'left';
             ctx.fillText('COMITÉ MILAGRO // PROMESAS_OS v2.6', 24, 34);
 
-            // Fecha y Hora GRANDE en tiempo real
             ctx.fillStyle = '#facc15';
             ctx.font = 'bold 42px "Courier Prime", monospace';
             ctx.textAlign = 'center';
@@ -1125,7 +1118,6 @@
             ctx.font = 'bold 88px "Courier Prime", monospace';
             ctx.fillText(timeStr, 512, 228);
 
-            // Línea divisoria
             ctx.strokeStyle = '#34d399';
             ctx.lineWidth = 3;
             ctx.beginPath();
@@ -1133,12 +1125,10 @@
             ctx.lineTo(934, 265);
             ctx.stroke();
 
-            // Mensaje institucional
             ctx.fillStyle = '#34d399';
             ctx.font = 'bold 54px "Inter", sans-serif';
             ctx.fillText('TODO MARCHA BIEN', 512, 345);
 
-            // Barra de avance 0.0001%
             ctx.strokeStyle = '#facc15';
             ctx.lineWidth = 4;
             ctx.strokeRect(182, 395, 660, 48);
@@ -1157,7 +1147,6 @@
         }
         updateLaptopLiveClockTexture();
 
-        // Texturas de los demás elementos sobre la mesa
         function createMagazineTex() {
             const c = document.createElement('canvas');
             c.width = 1024; c.height = 720;
@@ -1165,13 +1154,11 @@
             ctx.fillStyle = '#f4efe6';
             ctx.fillRect(0, 0, 1024, 720);
 
-            // Cuadrícula editorial de fondo
             ctx.strokeStyle = 'rgba(13, 59, 102, 0.14)';
             ctx.lineWidth = 1;
             for (let x = 0; x < 1024; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 720); ctx.stroke(); }
             for (let y = 0; y < 720; y += 32) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1024, y); ctx.stroke(); }
 
-            // Pliegue central
             const g = ctx.createLinearGradient(490, 0, 534, 0);
             g.addColorStop(0, 'rgba(0,0,0,0)');
             g.addColorStop(0.5, 'rgba(0,0,0,0.32)');
@@ -1179,14 +1166,12 @@
             ctx.fillStyle = g;
             ctx.fillRect(490, 0, 44, 720);
 
-            // Cabecera prensa
             ctx.fillStyle = '#141414';
             ctx.fillRect(34, 34, 442, 54);
             ctx.fillStyle = '#f4efe6';
             ctx.font = 'bold 26px "Playfair Display", Georgia, serif';
             ctx.fillText('DIARIO OFICIAL DE LA RUINA', 48, 70);
 
-            // Ilustración de lupa y billetes desapareciendo (Página Izquierda)
             ctx.strokeStyle = '#141414';
             ctx.lineWidth = 3;
             ctx.strokeRect(42, 112, 220, 110);
@@ -1194,7 +1179,6 @@
             ctx.strokeRect(66, 134, 220, 110);
             ctx.setLineDash([]);
 
-            // Lupa editorial
             ctx.fillStyle = 'rgba(184, 29, 19, 0.12)';
             ctx.beginPath();
             ctx.arc(335, 185, 68, 0, Math.PI * 2);
@@ -1214,7 +1198,6 @@
             ctx.font = 'bold 22px "Playfair Display", Georgia, serif';
             ctx.fillText('$54.000 millones sin rastro', 34, 398);
 
-            // Sello rojo inclinado
             ctx.save();
             ctx.translate(245, 535);
             ctx.rotate(-0.12);
@@ -1227,7 +1210,6 @@
             ctx.fillText('SIN TRAZABILIDAD', 0, 9);
             ctx.restore();
 
-            // Página Derecha: Diagrama técnico de desvío
             ctx.textAlign = 'left';
             ctx.fillStyle = '#0d3b66';
             ctx.fillRect(556, 36, 420, 44);
@@ -1292,7 +1274,14 @@
 
             drawFrame();
             const loader = new Image();
-            loader.onload = () => drawFrame(loader);
+            loader.crossOrigin = 'anonymous';
+            loader.onload = () => {
+                try {
+                    drawFrame(loader);
+                } catch (e) {
+                    drawFrame();
+                }
+            };
             loader.src = imagePath;
             return tex;
         }
@@ -1304,7 +1293,6 @@
             ctx.fillStyle = '#d6b37c';
             ctx.fillRect(0, 0, 768, 960);
 
-            // Etiqueta superior
             ctx.fillStyle = '#f4efe6';
             ctx.fillRect(55, 65, 658, 125);
             ctx.strokeStyle = '#141414';
@@ -1316,14 +1304,12 @@
             ctx.fillText('EXPEDIENTE: EMERGENCIA MANIZALES', 80, 118);
             ctx.fillText('TRASLADO LOCAL: $16.031 MILLONES', 80, 162);
 
-            // Plano técnico ilustrado en el expediente
             ctx.fillStyle = '#ebe4d3';
             ctx.fillRect(55, 225, 658, 340);
             ctx.strokeStyle = '#141414';
             ctx.lineWidth = 3;
             ctx.strokeRect(55, 225, 658, 340);
 
-            // Obra local inconclusa wireframe
             ctx.strokeStyle = '#0d3b66';
             ctx.lineWidth = 4;
             ctx.setLineDash([8, 6]);
@@ -1338,7 +1324,6 @@
             ctx.fillText('OBRA LOCAL', 95, 460);
             ctx.fillText('INCONCLUSA', 95, 484);
 
-            // Flecha roja hacia Fondo de Riesgo
             ctx.strokeStyle = '#b81d13';
             ctx.lineWidth = 8;
             ctx.beginPath();
@@ -1356,7 +1341,6 @@
             ctx.fillText('+ DEUDA $220K M', 475, 385);
             ctx.fillText('+ PREDIAL 30A', 475, 425);
 
-            // Barra de respaldo nacional
             ctx.fillStyle = '#0d3b66';
             ctx.fillRect(55, 590, 658, 120);
             ctx.strokeStyle = '#f4efe6';
@@ -1367,7 +1351,6 @@
             ctx.textAlign = 'center';
             ctx.fillText('RESPALDO NACIONAL: EN ESPERA', 384, 667);
 
-            // Sello gigante rojo DEUDA MUNICIPAL
             ctx.save();
             ctx.translate(390, 815);
             ctx.rotate(-0.18);
@@ -1380,86 +1363,6 @@
             ctx.font = 'bold 48px "Courier Prime", monospace';
             ctx.fillText('DEUDA MUNICIPAL', 0, 16);
             ctx.restore();
-            return new THREE.CanvasTexture(c);
-        }
-
-        function createTicketTex() {
-            const c = document.createElement('canvas');
-            c.width = 512; c.height = 512;
-            const ctx = c.getContext('2d');
-            ctx.fillStyle = '#f4efe6';
-            ctx.fillRect(0, 0, 512, 512);
-            ctx.strokeStyle = '#141414';
-            ctx.lineWidth = 12;
-            ctx.strokeRect(16, 16, 480, 480);
-
-            // Líneas punteadas de corte térmico
-            ctx.setLineDash([10, 8]);
-            ctx.lineWidth = 3;
-            ctx.beginPath();
-            ctx.moveTo(24, 115); ctx.lineTo(488, 115);
-            ctx.moveTo(24, 410); ctx.lineTo(488, 410);
-            ctx.stroke();
-            ctx.setLineDash([]);
-
-            ctx.fillStyle = '#0d3b66';
-            ctx.font = 'bold 30px "Courier Prime", monospace';
-            ctx.textAlign = 'center';
-            ctx.fillText('COMITÉ MILAGRO', 256, 78);
-
-            ctx.fillStyle = '#141414';
-            ctx.font = 'bold 20px "Courier Prime", monospace';
-            ctx.fillText('SU TURNO EN LA FILA ES:', 256, 165);
-
-            ctx.fillStyle = '#b81d13';
-            ctx.font = 'bold 84px "Courier Prime", monospace';
-            ctx.fillText('#84.920', 256, 268);
-
-            ctx.fillStyle = '#141414';
-            ctx.font = 'bold 21px "Courier Prime", monospace';
-            ctx.fillText('ESPERA: "NO EN ESTA VIDA"', 256, 355);
-
-            // Código de barras simulado
-            for (let x = 76; x < 436; x += 12) {
-                ctx.fillRect(x, 428, (x % 24 === 0) ? 7 : 3, 44);
-            }
-            return new THREE.CanvasTexture(c);
-        }
-
-        function createPhoneReelTex() {
-            const c = document.createElement('canvas');
-            c.width = 512; c.height = 900;
-            const ctx = c.getContext('2d');
-            const grad = ctx.createLinearGradient(0, 0, 0, 900);
-            grad.addColorStop(0, '#0d3b66');
-            grad.addColorStop(1, '#141414');
-            ctx.fillStyle = grad;
-            ctx.fillRect(0, 0, 512, 900);
-
-            ctx.fillStyle = '#f4efe6';
-            ctx.font = 'bold 28px "Courier Prime", monospace';
-            ctx.textAlign = 'center';
-            ctx.fillText('CONTROL POLÍTICO', 256, 120);
-            ctx.font = '20px "Courier Prime", monospace';
-            ctx.fillText('DENUNCIA EN FACEBOOK', 256, 155);
-
-            ctx.fillStyle = 'rgba(244,239,230,0.95)';
-            ctx.beginPath();
-            ctx.arc(256, 440, 75, 0, Math.PI * 2);
-            ctx.fill();
-
-            ctx.fillStyle = '#b81d13';
-            ctx.beginPath();
-            ctx.moveTo(235, 405);
-            ctx.lineTo(295, 440);
-            ctx.lineTo(235, 475);
-            ctx.closePath();
-            ctx.fill();
-
-            ctx.fillStyle = '#f4efe6';
-            ctx.font = 'bold 24px "Inter", sans-serif';
-            ctx.fillText('Toca para reproducir', 256, 595);
-            ctx.fillText('video de denuncia', 256, 630);
             return new THREE.CanvasTexture(c);
         }
 
@@ -1493,7 +1396,7 @@
             ctx.fillStyle = '#f4efe6';
             ctx.font = 'bold 26px "Inter", sans-serif';
             ctx.fillText('Control Político:', 256, 575);
-            ctx.fillText('Denuncia de Senador', 256, 615);
+            ctx.fillText('Duvalier Sánchez', 256, 615);
             ctx.font = '20px "Courier Prime", monospace';
             ctx.fillStyle = '#facc15';
             ctx.fillText('[ TOCAR PARA VER VIDEO ]', 256, 680);
@@ -1609,7 +1512,7 @@
         registerInteractive(foto2Mesh, 'foto2');
         arAnchorGroup.add(foto2Mesh);
 
-        // 5. Expediente Manila REORIENTADO ($16.031M)
+        // 5. Expediente Manila DEUDA MUNICIPAL ($16.031M)
         const folderMesh = new THREE.Mesh(
             new THREE.BoxGeometry(1.38, 0.05, 1.72),
             new THREE.MeshStandardMaterial({ map: createFolderTex(), roughness: 0.88 })
@@ -1620,7 +1523,7 @@
         registerInteractive(folderMesh, 'expediente');
         arAnchorGroup.add(folderMesh);
 
-        // 6. Smartphone Denuncia Senador en Facebook
+        // 6. Smartphone Denuncia Duvalier Sánchez en Facebook
         const phoneGroup = new THREE.Group();
         phoneGroup.position.set(-1.85, 0.03, -0.95);
         phoneGroup.rotation.y = 0.42;
@@ -1706,7 +1609,7 @@
 
             if (item.audioPath) {
                 const audio = new Audio(item.audioPath);
-                audio.loop = false; // Garantiza que no se repita al terminar
+                audio.loop = false;
                 let fallbackTriggered = false;
                 audio.onerror = () => {
                     if (!fallbackTriggered) {
@@ -1742,7 +1645,6 @@
             window.speechSynthesis.speak(utterance);
         }
 
-        // Música de Oficina (MP3 o Muzak ambiental procedural)
         function startOfficeBackgroundMusic() {
             if (state.isMasterMuted || !state.isBgMusicEnabled) return;
             if (CONFIG_ASSETS.audio_fondo_oficina) {
@@ -1838,7 +1740,7 @@
         });
 
         // ============================================================================
-        // 7. INTERACCIÓN TÁCTIL / RATÓN + PANTALLA FINAL Y FORO EMBEBIDO
+        // 7. INTERACCIÓN TÁCTIL / RATÓN (COMPATIBLE MÓVIL + DESKTOP) + PANTALLA FINAL
         // ============================================================================
 
         const raycaster = new THREE.Raycaster();
@@ -1846,12 +1748,29 @@
         const tooltip = document.getElementById('hover-tooltip');
         const tooltipText = document.getElementById('tooltip-text');
         let downPos = { x: 0, y: 0 };
+        let lastTouchHandledAt = 0;
 
         function isAnyOverlayOpen() {
-            return !document.getElementById('splash-screen').classList.contains('hidden') ||
+            const splash = document.getElementById('splash-screen');
+            const splashVisible = splash && splash.style.display !== 'none' && !splash.classList.contains('hidden');
+            return splashVisible ||
                    !document.getElementById('evidence-modal').classList.contains('hidden') ||
                    !document.getElementById('final-screen').classList.contains('hidden') ||
                    !document.getElementById('forum-modal').classList.contains('hidden');
+        }
+
+        function resolveRaycasterHit(clientX, clientY) {
+            const rect = renderer.domElement.getBoundingClientRect();
+            pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+            pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+            raycaster.setFromCamera(pointer, camera);
+            const hits = raycaster.intersectObjects(interactiveMeshes, true);
+            if (hits.length > 0) {
+                let obj = hits[0].object;
+                while (obj && !obj.userData.itemKey) obj = obj.parent;
+                if (obj && obj.userData.itemKey) return obj.userData.itemKey;
+            }
+            return null;
         }
 
         window.addEventListener('pointermove', (e) => {
@@ -1859,44 +1778,53 @@
                 tooltip.classList.add('opacity-0');
                 return;
             }
-            pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
-            pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
-            raycaster.setFromCamera(pointer, camera);
-            const hits = raycaster.intersectObjects(interactiveMeshes, true);
-            if (hits.length > 0) {
-                let obj = hits[0].object;
-                while (obj && !obj.userData.itemKey) obj = obj.parent;
-                if (obj && obj.userData.itemKey) {
-                    tooltipText.textContent = NARRATIVE_ITEMS[obj.userData.itemKey].tooltip;
-                    tooltip.style.left = `${e.clientX}px`;
-                    tooltip.style.top = `${e.clientY}px`;
-                    tooltip.classList.remove('opacity-0');
-                    document.body.style.cursor = 'pointer';
-                    return;
-                }
+            const hitKey = resolveRaycasterHit(e.clientX, e.clientY);
+            if (hitKey) {
+                tooltipText.textContent = NARRATIVE_ITEMS[hitKey].tooltip;
+                tooltip.style.left = `${e.clientX}px`;
+                tooltip.style.top = `${e.clientY}px`;
+                tooltip.classList.remove('opacity-0');
+                document.body.style.cursor = 'pointer';
+                return;
             }
             tooltip.classList.add('opacity-0');
             document.body.style.cursor = 'grab';
         });
 
-        window.addEventListener('pointerdown', (e) => {
-            downPos = { x: e.clientX, y: e.clientY };
-        });
+        // Soporte táctil nativo directo para móviles (evita conflicto con OrbitControls)
+        renderer.domElement.addEventListener('touchstart', (e) => {
+            if (e.touches && e.touches.length === 1) {
+                downPos = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+            }
+        }, { passive: true });
 
-        window.addEventListener('pointerup', (e) => {
+        renderer.domElement.addEventListener('touchend', (e) => {
             if (isAnyOverlayOpen()) return;
-            if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 8) return;
+            if (!e.changedTouches || e.changedTouches.length === 0) return;
+            const touch = e.changedTouches[0];
+            if (Math.hypot(touch.clientX - downPos.x, touch.clientY - downPos.y) > 20) return;
 
-            pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
-            pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
-            raycaster.setFromCamera(pointer, camera);
-            const hits = raycaster.intersectObjects(interactiveMeshes, true);
-            if (hits.length > 0) {
-                let obj = hits[0].object;
-                while (obj && !obj.userData.itemKey) obj = obj.parent;
-                if (obj && obj.userData.itemKey) {
-                    openEvidenceModal(obj.userData.itemKey);
-                }
+            const hitKey = resolveRaycasterHit(touch.clientX, touch.clientY);
+            if (hitKey) {
+                lastTouchHandledAt = Date.now();
+                openEvidenceModal(hitKey);
+            }
+        }, { passive: true });
+
+        // Soporte ratón / puntero para escritorio
+        renderer.domElement.addEventListener('pointerdown', (e) => {
+            if (e.pointerType === 'touch') return;
+            downPos = { x: e.clientX, y: e.clientY };
+        }, { passive: true });
+
+        renderer.domElement.addEventListener('pointerup', (e) => {
+            if (e.pointerType === 'touch' || Date.now() - lastTouchHandledAt < 400) return;
+            if (isAnyOverlayOpen()) return;
+            if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 16) return;
+
+            const hitKey = resolveRaycasterHit(e.clientX, e.clientY);
+            if (hitKey) {
+                openEvidenceModal(hitKey);
             }
         });
 
@@ -1955,10 +1883,22 @@
 
             if (key === 'foto1') {
                 const img1 = document.getElementById('modal-img-foto1');
-                if (img1 && foto1Tex && foto1Tex.image) img1.src = foto1Tex.image.toDataURL();
+                if (img1) {
+                    img1.onerror = () => {
+                        img1.onerror = null;
+                        img1.src = 'https://placehold.co/600x450/141414/f4efe6?text=EVIDENCIA+%2301+VIVIENDAS';
+                    };
+                    img1.src = CONFIG_ASSETS.foto1_viviendas;
+                }
             } else if (key === 'foto2') {
                 const img2 = document.getElementById('modal-img-foto2');
-                if (img2 && foto2Tex && foto2Tex.image) img2.src = foto2Tex.image.toDataURL();
+                if (img2) {
+                    img2.onerror = () => {
+                        img2.onerror = null;
+                        img2.src = 'https://placehold.co/600x450/141414/f4efe6?text=EVIDENCIA+%2302+GOBERNACION';
+                    };
+                    img2.src = CONFIG_ASSETS.foto2_gobernacion;
+                }
             }
 
             modalLinks.innerHTML = '';
@@ -1991,7 +1931,6 @@
 
         document.getElementById('btn-close-modal').addEventListener('click', () => {
             stopVoiceAudio();
-            // Detener y desmontar cualquier video/iframe activo (como el Reel de Facebook)
             const fbIframe = document.getElementById('fb-reel-iframe');
             if (fbIframe) fbIframe.src = 'about:blank';
             modalBody.innerHTML = '';
@@ -2000,7 +1939,6 @@
             evidenceModal.classList.remove('flex');
             updateParatextGuide();
 
-            // Si ya se revisaron los 7 elementos, mostrar la pantalla final de reporte
             if (state.discovered.size >= 7) {
                 document.getElementById('btn-open-final-manual').classList.remove('hidden');
                 showFinalReportScreen();
